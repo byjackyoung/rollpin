@@ -110,3 +110,42 @@ services:
 		t.Fatalf("unexpected bazarr auto-patch status: %+v", bazarr)
 	}
 }
+
+func TestScanner_SurfacesComposeProfiles(t *testing.T) {
+	dir := t.TempDir()
+	mediaDir := filepath.Join(dir, "media-stack")
+	_ = os.MkdirAll(mediaDir, 0o755)
+	_ = os.WriteFile(filepath.Join(mediaDir, "compose.yaml"), []byte(`name: media-stack
+services:
+  radarr4k:
+    image: lscr.io/linuxserver/radarr:5.20.0-ls1
+    profiles: ["4k"]
+`), 0o644)
+
+	cfg := config.DefaultConfig()
+	cfg.Projects = []config.ProjectConfig{
+		{
+			Name: "media-stack",
+			Path: mediaDir,
+			Services: map[string]config.ServiceOverride{
+				"radarr4k": {Policy: config.PolicyPin},
+			},
+		},
+	}
+
+	sc := New(cfg, &mockRegistry{}, nil)
+	rep, err := sc.ScanAll(context.Background(), Options{FetchChangelogs: false})
+	if err != nil {
+		t.Fatalf("ScanAll: %v", err)
+	}
+	if len(rep.Services) != 1 {
+		t.Fatalf("got %d services, want 1", len(rep.Services))
+	}
+	svc := rep.Services[0]
+	if svc.Policy != config.PolicyPin {
+		t.Fatalf("policy = %q, want pin", svc.Policy)
+	}
+	if len(svc.Profiles) != 1 || svc.Profiles[0] != "4k" {
+		t.Fatalf("profiles = %v, want [4k]", svc.Profiles)
+	}
+}

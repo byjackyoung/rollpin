@@ -345,3 +345,59 @@ func TestRolloutEngine_SmokeCheckFailureAutoRollback(t *testing.T) {
 		t.Fatalf("compose file not restored after smoke check rollback")
 	}
 }
+
+func TestRolloutEngine_ShellHookExpandsRuntimeVarsAfterConfigLoad(t *testing.T) {
+	dir := t.TempDir()
+	projDir := filepath.Join(dir, "adguard")
+	if err := os.MkdirAll(projDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	composePath := filepath.Join(projDir, "compose.yaml")
+	if err := os.WriteFile(composePath, []byte(sampleAdguardCompose), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfgPath := filepath.Join(dir, "rollpin.yaml")
+	cfgYAML := `
+defaults:
+  policy: notify
+  backup_hook:
+    command: 'printf "%s|%s|%s|%s" "${ROLLPIN_PROJECT}" "${ROLLPIN_SERVICE}" "${ROLLPIN_FROM_IMAGE}" "${ROLLPIN_TO_IMAGE}"'
+    timeout: 5s
+    abort_on_failure: true
+  health:
+    wait_timeout: 2s
+    poll_interval: 10ms
+    stability_window: 30ms
+projects:
+  - name: adguard
+    path: ./adguard
+`
+	if err := os.WriteFile(cfgPath, []byte(cfgYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+
+	dk := &fakeDockerRunner{}
+	eng := NewEngine(cfg, dk, ShellHookRunner{}, nil)
+	rec, err := eng.Execute(context.Background(), Request{
+		Project:     "adguard",
+		Service:     "adguardhome",
+		TargetTag:   "v0.107.81",
+		TriggeredBy: "test",
+	})
+	if err != nil {
+		t.Fatalf("Execute failed: %v", err)
+	}
+	if rec.Outcome != OutcomeSucceeded {
+		t.Fatalf("Outcome = %q, want succeeded", rec.Outcome)
+	}
+	want := "adguard|adguardhome|adguard/adguardhome:v0.107.80|adguard/adguardhome:v0.107.81"
+	if rec.BackupOutput != want {
+		t.Fatalf("BackupOutput = %q, want %q", rec.BackupOutput, want)
+	}
+}

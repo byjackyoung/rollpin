@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 	"text/tabwriter"
+	"time"
 
 	"github.com/byjackyoung/rollpin/internal/changelog"
 	"github.com/byjackyoung/rollpin/internal/compose"
@@ -26,7 +27,6 @@ import (
 	"github.com/byjackyoung/rollpin/internal/scanner"
 	"github.com/byjackyoung/rollpin/internal/state"
 	"github.com/byjackyoung/rollpin/web"
-	"gopkg.in/yaml.v3"
 )
 
 var (
@@ -61,7 +61,7 @@ func main() {
 	case "serve":
 		err = runServe(ctx, args)
 	case "init":
-		err = runInit(args)
+		err = runInit(ctx, args)
 	case "validate":
 		err = runValidate(args)
 	case "version", "-v", "--version":
@@ -103,12 +103,13 @@ Run 'rollpin <command> -h' for command-specific flags.`)
 func runScan(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("scan", flag.ExitOnError)
 	cfgPath := fs.String("config", defaultConfigPath(), "Path to rollpin.yaml")
+	envFile := fs.String("env-file", defaultEnvFile(), "Optional .env file for secret expansion (auto-loads sibling .env when omitted)")
 	fetchLogs := fs.Bool("changelogs", true, "Fetch GitHub release notes and CVE/breaking change flags")
 	asJSON := fs.Bool("json", false, "Output JSON report")
 	sendNotify := fs.Bool("notify", false, "Send Discord/webhook notifications for new updates")
 	_ = fs.Parse(args)
 
-	cfg, err := config.Load(*cfgPath)
+	cfg, err := loadConfig(*cfgPath, *envFile)
 	if err != nil {
 		return err
 	}
@@ -185,6 +186,9 @@ func runScan(ctx context.Context, args []string) error {
 				flags = append(flags, "BREAKING")
 			}
 		}
+		if len(svc.Profiles) > 0 {
+			flags = append(flags, "profile:"+strings.Join(svc.Profiles, ","))
+		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", svc.ID, svc.Policy, cur, avail, sev, strings.Join(flags, " "))
 	}
 	_ = tw.Flush()
@@ -196,6 +200,7 @@ func runScan(ctx context.Context, args []string) error {
 func runDiff(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("diff", flag.ExitOnError)
 	cfgPath := fs.String("config", defaultConfigPath(), "Path to rollpin.yaml")
+	envFile := fs.String("env-file", defaultEnvFile(), "Optional .env file for secret expansion (auto-loads sibling .env when omitted)")
 	targetTag := fs.String("target", "", "Target tag (defaults to latest scanned candidate)")
 	_ = fs.Parse(args)
 
@@ -207,7 +212,7 @@ func runDiff(ctx context.Context, args []string) error {
 		return err
 	}
 
-	cfg, err := config.Load(*cfgPath)
+	cfg, err := loadConfig(*cfgPath, *envFile)
 	if err != nil {
 		return err
 	}
@@ -236,6 +241,7 @@ func runDiff(ctx context.Context, args []string) error {
 func runApply(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("apply", flag.ExitOnError)
 	cfgPath := fs.String("config", defaultConfigPath(), "Path to rollpin.yaml")
+	envFile := fs.String("env-file", defaultEnvFile(), "Optional .env file for secret expansion (auto-loads sibling .env when omitted)")
 	targetTag := fs.String("target", "", "Target tag (defaults to latest scanned candidate)")
 	dryRun := fs.Bool("dry-run", false, "Preview diff and affected services without mutating files or containers")
 	skipBackup := fs.Bool("skip-backup", false, "Skip configured pre-upgrade backup hook")
@@ -243,7 +249,7 @@ func runApply(ctx context.Context, args []string) error {
 	allPatches := fs.Bool("all-patches", false, "Apply available patch updates for all services with a newer patch tag")
 	_ = fs.Parse(args)
 
-	cfg, err := config.Load(*cfgPath)
+	cfg, err := loadConfig(*cfgPath, *envFile)
 	if err != nil {
 		return err
 	}
@@ -346,6 +352,7 @@ func runApply(ctx context.Context, args []string) error {
 func runRollback(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("rollback", flag.ExitOnError)
 	cfgPath := fs.String("config", defaultConfigPath(), "Path to rollpin.yaml")
+	envFile := fs.String("env-file", defaultEnvFile(), "Optional .env file for secret expansion (auto-loads sibling .env when omitted)")
 	targetImage := fs.String("target", "", "Explicit image to roll back to (defaults to last succeeded rollout's previous image)")
 	_ = fs.Parse(args)
 
@@ -357,7 +364,7 @@ func runRollback(ctx context.Context, args []string) error {
 		return err
 	}
 
-	cfg, err := config.Load(*cfgPath)
+	cfg, err := loadConfig(*cfgPath, *envFile)
 	if err != nil {
 		return err
 	}
@@ -395,11 +402,12 @@ func runRollback(ctx context.Context, args []string) error {
 func runHistory(args []string) error {
 	fs := flag.NewFlagSet("history", flag.ExitOnError)
 	cfgPath := fs.String("config", defaultConfigPath(), "Path to rollpin.yaml")
+	envFile := fs.String("env-file", defaultEnvFile(), "Optional .env file for secret expansion (auto-loads sibling .env when omitted)")
 	limit := fs.Int("limit", 25, "Maximum entries to display")
 	asJSON := fs.Bool("json", false, "Output JSON")
 	_ = fs.Parse(args)
 
-	cfg, err := config.Load(*cfgPath)
+	cfg, err := loadConfig(*cfgPath, *envFile)
 	if err != nil {
 		return err
 	}
@@ -436,10 +444,11 @@ func runHistory(args []string) error {
 func runServe(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	cfgPath := fs.String("config", defaultConfigPath(), "Path to rollpin.yaml")
+	envFile := fs.String("env-file", defaultEnvFile(), "Optional .env file for secret expansion (auto-loads sibling .env when omitted)")
 	listen := fs.String("listen", "", "Override server.listen address (e.g. 0.0.0.0:8080)")
 	_ = fs.Parse(args)
 
-	cfg, err := config.Load(*cfgPath)
+	cfg, err := loadConfig(*cfgPath, *envFile)
 	if err != nil {
 		return err
 	}
@@ -465,7 +474,7 @@ func runServe(ctx context.Context, args []string) error {
 	return d.Run(ctx)
 }
 
-func runInit(args []string) error {
+func runInit(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("init", flag.ExitOnError)
 	output := fs.String("output", "rollpin.yaml", "Output config file path")
 	_ = fs.Parse(args)
@@ -475,34 +484,45 @@ func runInit(args []string) error {
 		dirs = []string{"."}
 	}
 
-	projects, err := config.DiscoverProjects(dirs)
+	dk := docker.NewCLIRunner()
+	runningFn := func(composeFile string) (map[string]bool, error) {
+		rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		return dk.RunningServices(rctx, composeFile)
+	}
+
+	discovered, err := config.DiscoverProjectsWithStatus(dirs, runningFn)
 	if err != nil {
 		return err
 	}
 
 	cfg := config.DefaultConfig()
 	cfg.StateFile = ".rollpin-state.json"
-	cfg.Projects = projects
+	cfg.Projects = discovered.Projects
 
-	raw, err := yaml.Marshal(cfg)
+	raw, err := config.RenderInitYAML(cfg, discovered.ProfilePins)
 	if err != nil {
 		return err
 	}
-	header := "# rollpin configuration — safe pinned-container upgrade & auto-rollback manager\n" +
-		"# Policies: notify (default) | auto-patch | auto-minor | pin\n\n"
-	if err := os.WriteFile(*output, []byte(header+string(raw)), 0o644); err != nil {
+	if err := os.WriteFile(*output, raw, 0o644); err != nil {
 		return err
 	}
-	fmt.Printf("Wrote %s with %d discovered Compose project(s).\n", *output, len(projects))
+	if discovered.PinnedCount > 0 {
+		fmt.Printf("Wrote %s with %d discovered Compose project(s) (%d dormant profile-gated service(s) pinned).\n",
+			*output, len(discovered.Projects), discovered.PinnedCount)
+	} else {
+		fmt.Printf("Wrote %s with %d discovered Compose project(s).\n", *output, len(discovered.Projects))
+	}
 	return nil
 }
 
 func runValidate(args []string) error {
 	fs := flag.NewFlagSet("validate", flag.ExitOnError)
 	cfgPath := fs.String("config", defaultConfigPath(), "Path to rollpin.yaml")
+	envFile := fs.String("env-file", defaultEnvFile(), "Optional .env file for secret expansion (auto-loads sibling .env when omitted)")
 	_ = fs.Parse(args)
 
-	cfg, err := config.Load(*cfgPath)
+	cfg, err := loadConfig(*cfgPath, *envFile)
 	if err != nil {
 		return err
 	}
@@ -512,11 +532,25 @@ func runValidate(args []string) error {
 		if err != nil {
 			return fmt.Errorf("project %q (%s): %w", p.Name, p.Path, err)
 		}
+		profiled := 0
+		for _, svc := range proj.Services {
+			if len(svc.Profiles) > 0 {
+				profiled++
+			}
+		}
 		totalServices += len(proj.Services)
-		fmt.Printf("OK  %-20s (%d services)  %s\n", proj.Name, len(proj.Services), proj.ComposeFile)
+		if profiled > 0 {
+			fmt.Printf("OK  %-20s (%d services, %d profile-gated)  %s\n", proj.Name, len(proj.Services), profiled, proj.ComposeFile)
+		} else {
+			fmt.Printf("OK  %-20s (%d services)  %s\n", proj.Name, len(proj.Services), proj.ComposeFile)
+		}
 	}
 	fmt.Printf("\nConfig valid: %d project(s), %d pinned service(s).\n", len(cfg.Projects), totalServices)
 	return nil
+}
+
+func loadConfig(cfgPath, envFile string) (*config.Config, error) {
+	return config.LoadWithOptions(cfgPath, config.LoadOptions{EnvFile: envFile})
 }
 
 func newScanner(cfg *config.Config) *scanner.Scanner {
@@ -569,6 +603,10 @@ func defaultConfigPath() string {
 		return env
 	}
 	return "rollpin.yaml"
+}
+
+func defaultEnvFile() string {
+	return os.Getenv("ROLLPIN_ENV_FILE")
 }
 
 func shortDigest(d string) string {

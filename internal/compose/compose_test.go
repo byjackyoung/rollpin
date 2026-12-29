@@ -189,3 +189,43 @@ func TestDotEnvPinnedVariablePreservation(t *testing.T) {
 		t.Fatalf("env mismatch:\ngot:\n%s\nwant:\n%s", string(gotEnv), wantEnv)
 	}
 }
+
+func TestLoadProject_ParsesProfiles(t *testing.T) {
+	dir := t.TempDir()
+	composeYAML := `name: media-stack
+x-4k-profiles: &fourk
+  - 4k
+  - optional
+
+services:
+  radarr:
+    image: lscr.io/linuxserver/radarr:5.20.0-ls1
+  radarr4k:
+    image: lscr.io/linuxserver/radarr:5.20.0-ls1
+    profiles: ["4k"]
+  sonarr4k:
+    image: lscr.io/linuxserver/sonarr:4.0.14-ls275
+    profiles: *fourk
+`
+	if err := os.WriteFile(filepath.Join(dir, "compose.yaml"), []byte(composeYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	proj, err := LoadProject("", dir, "")
+	if err != nil {
+		t.Fatalf("LoadProject: %v", err)
+	}
+
+	radarr, ok := proj.ServiceByName("radarr")
+	if !ok || len(radarr.Profiles) != 0 {
+		t.Fatalf("radarr profiles = %v, want empty", radarr.Profiles)
+	}
+	radarr4k, ok := proj.ServiceByName("radarr4k")
+	if !ok || len(radarr4k.Profiles) != 1 || radarr4k.Profiles[0] != "4k" {
+		t.Fatalf("radarr4k profiles = %v, want [4k]", radarr4k.Profiles)
+	}
+	sonarr4k, ok := proj.ServiceByName("sonarr4k")
+	if !ok || len(sonarr4k.Profiles) != 2 || sonarr4k.Profiles[0] != "4k" || sonarr4k.Profiles[1] != "optional" {
+		t.Fatalf("sonarr4k profiles = %v, want [4k optional]", sonarr4k.Profiles)
+	}
+}

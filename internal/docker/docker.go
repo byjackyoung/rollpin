@@ -163,3 +163,19 @@ func (r *CLIRunner) Logs(ctx context.Context, containerID string, tailLines int)
 	err := cmd.Run()
 	return combined.String(), err
 }
+
+// RunningServices returns the set of service names currently running in composeFile,
+// including services defined under optional Compose profiles.
+func (r *CLIRunner) RunningServices(ctx context.Context, composeFile string) (map[string]bool, error) {
+	out, err := r.run(ctx, filepath.Dir(composeFile), "compose", "--profile", "*", "-f", composeFile, "ps", "--status", "running", "--services")
+	if err != nil {
+		return nil, err
+	}
+	running := make(map[string]bool)
+	for _, line := range strings.Split(out, "\n") {
+		if name := strings.TrimSpace(line); name != "" {
+			running[name] = true
+		}
+	}
+	return running, nil
+}

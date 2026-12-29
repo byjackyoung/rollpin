@@ -20,6 +20,7 @@ type ServiceStatus struct {
 	Service           string             `json:"service"`
 	ContainerName     string             `json:"container_name,omitempty"`
 	ComposeFile       string             `json:"compose_file"`
+	Profiles          []string           `json:"profiles,omitempty"`
 	Policy            config.Policy      `json:"policy"`
 	CurrentImage      string             `json:"current_image"`
 	CurrentTag        string             `json:"current_tag,omitempty"`
@@ -174,6 +175,7 @@ func (s *Scanner) scanOne(ctx context.Context, proj *compose.Project, svc compos
 		Service:         svc.Name,
 		ContainerName:   svc.ContainerName,
 		ComposeFile:     proj.ComposeFile,
+		Profiles:        append([]string(nil), svc.Profiles...),
 		Policy:          eff.Policy,
 		CurrentImage:    svc.ResolvedImage,
 		Severity:        version.SeverityNone,
