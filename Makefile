@@ -1,4 +1,4 @@
-.PHONY: ui build test vet clean docker
+.PHONY: ui build build-docker-bin test vet clean docker
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
@@ -20,3 +20,6 @@ clean:
 
 docker:
 	docker build --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) -t rollpin:$(VERSION) .
+
+build-docker-bin:
+	DOCKER_BUILDKIT=1 docker build --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --target binary --output type=local,dest=bin .

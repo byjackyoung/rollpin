@@ -1,0 +1,9 @@
+.git
+bin/
+.rollpin-state.json
+*.tmp
+rollpin.local.yaml
+.env
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep
