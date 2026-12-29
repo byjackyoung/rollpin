@@ -1,0 +1,51 @@
+# Example systemd unit for running rollpin natively on a Linux Docker host.
+#
+# Install:
+#   sudo install -m 0755 bin/rollpin /usr/local/bin/rollpin
+#   sudo cp examples/rollpin.service /etc/systemd/system/rollpin.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now rollpin
+#
+# Adjust User=, Group=, WorkingDirectory=, EnvironmentFile=, and --config paths for your host.
+
+[Unit]
+Description=rollpin — Safe Pinned-Container Upgrade & Auto-Rollback Manager
+Documentation=https://github.com/byjackyoung/rollpin
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+
+[Service]
+Type=simple
+# Run as a non-root user with `docker` as a supplementary group (so state files
+# stay owned by rollpin:rollpin rather than group-owned by docker).
+User=rollpin
+Group=rollpin
+SupplementaryGroups=docker
+
+# Automatically create and manage /var/lib/rollpin owned by User/Group above.
+StateDirectory=rollpin
+
+WorkingDirectory=/etc/rollpin
+# Secrets (ROLLPIN_API_TOKEN, DISCORD_WEBHOOK_URL, GITHUB_TOKEN).
+# Tip: manual CLI invocations also auto-load a sibling `.env` next to rollpin.yaml
+# (or accept `--env-file /path/to/.env`).
+EnvironmentFile=/etc/rollpin/.env
+
+# Tip: to reach a native systemd rollpin instance from containerized Nginx Proxy
+# Manager and Prometheus without exposing a LAN port, set `server.listen` in
+# rollpin.yaml to the Docker proxy bridge gateway (e.g. 172.19.0.1:8080).
+ExecStart=/usr/local/bin/rollpin serve --config /etc/rollpin/rollpin.yaml
+
+Restart=on-failure
+RestartSec=5s
+
+# Hardening note:
+# Do NOT set `NoNewPrivileges=true` if your `backup_hook` runs `sudo -n` to
+# invoke a root-only (0700 root:root) backup script — NoNewPrivileges blocks
+# sudo's setuid elevation and causes backup hooks to fail.
+# If your setup does not invoke sudo from hooks, you may safely enable
+# `NoNewPrivileges=true` below.
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

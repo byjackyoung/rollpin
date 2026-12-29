@@ -71,24 +71,24 @@ func (r *CLIRunner) run(ctx context.Context, dir string, args ...string) (string
 }
 
 func (r *CLIRunner) ValidateCompose(ctx context.Context, composeFile string) error {
-	_, err := r.run(ctx, filepath.Dir(composeFile), "compose", "-f", composeFile, "config", "--quiet")
+	_, err := r.run(ctx, filepath.Dir(composeFile), "compose", "--profile", "*", "-f", composeFile, "config", "--quiet")
 	return err
 }
 
 func (r *CLIRunner) Pull(ctx context.Context, composeFile string, services ...string) error {
-	args := append([]string{"compose", "-f", composeFile, "pull"}, services...)
+	args := append([]string{"compose", "--profile", "*", "-f", composeFile, "pull"}, services...)
 	_, err := r.run(ctx, filepath.Dir(composeFile), args...)
 	return err
 }
 
 func (r *CLIRunner) Up(ctx context.Context, composeFile string, services ...string) error {
-	args := append([]string{"compose", "-f", composeFile, "up", "-d", "--no-deps"}, services...)
+	args := append([]string{"compose", "--profile", "*", "-f", composeFile, "up", "-d", "--no-deps"}, services...)
 	_, err := r.run(ctx, filepath.Dir(composeFile), args...)
 	return err
 }
 
 func (r *CLIRunner) InspectService(ctx context.Context, composeFile, service string) (*ContainerState, error) {
-	out, err := r.run(ctx, filepath.Dir(composeFile), "compose", "-f", composeFile, "ps", "-q", service)
+	out, err := r.run(ctx, filepath.Dir(composeFile), "compose", "--profile", "*", "-f", composeFile, "ps", "-q", service)
 	if err != nil {
 		return nil, err
 	}
@@ -162,4 +162,20 @@ func (r *CLIRunner) Logs(ctx context.Context, containerID string, tailLines int)
 	cmd.Stderr = &combined
 	err := cmd.Run()
 	return combined.String(), err
+}
+
+// RunningServices returns the set of service names currently running in composeFile,
+// including services defined under optional Compose profiles.
+func (r *CLIRunner) RunningServices(ctx context.Context, composeFile string) (map[string]bool, error) {
+	out, err := r.run(ctx, filepath.Dir(composeFile), "compose", "--profile", "*", "-f", composeFile, "ps", "--status", "running", "--services")
+	if err != nil {
+		return nil, err
+	}
+	running := make(map[string]bool)
+	for _, line := range strings.Split(out, "\n") {
+		if name := strings.TrimSpace(line); name != "" {
+			running[name] = true
+		}
+	}
+	return running, nil
 }

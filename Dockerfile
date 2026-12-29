@@ -10,17 +10,23 @@ RUN npm run build
 FROM golang:1.26-alpine AS go-builder
 ARG VERSION=dev
 ARG COMMIT=none
+ARG TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . ./
 COPY --from=ui-builder /src/web/dist ./web/dist
-RUN CGO_ENABLED=0 GOOS=linux go build \
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build \
     -trimpath \
     -ldflags="-s -w -X main.buildVersion=${VERSION} -X main.buildCommit=${COMMIT}" \
     -o /out/rollpin ./cmd/rollpin
 
-# Stage 3: Minimal runtime with Docker CLI, Compose plugin, and Git
+# Stage 3: Export-only stage for extracting a static native Linux binary via BuildKit
+# Usage: DOCKER_BUILDKIT=1 docker build --target binary --output type=local,dest=bin .
+FROM scratch AS binary
+COPY --from=go-builder /out/rollpin /rollpin
+
+# Stage 4: Minimal runtime with Docker CLI, Compose plugin, and Git
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates docker-cli docker-cli-compose git tzdata
 COPY --from=go-builder /out/rollpin /usr/local/bin/rollpin

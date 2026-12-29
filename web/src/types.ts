@@ -26,6 +26,7 @@ export interface ServiceStatus {
   service: string
   container_name?: string
   compose_file: string
+  profiles?: string[]
   policy: Policy
   current_image: string
   current_tag?: string

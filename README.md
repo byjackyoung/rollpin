@@ -56,10 +56,21 @@ flowchart LR
 
 ## Quick Start
 
-### 1. Build from source (Go 1.24+ & Node 22+)
+### 1. Build from source (Go 1.26+ & Node 22+)
 
 ```bash
 make build
+./bin/rollpin version
+```
+
+#### Build a static native Linux binary via Docker (no local Go or Node required)
+
+On Linux Docker hosts without Go 1.26 or Node 22 installed locally, use the BuildKit `binary` export target to produce `./bin/rollpin` directly with no leftover containers or images:
+
+```bash
+make build-docker-bin
+# Equivalent command:
+# DOCKER_BUILDKIT=1 docker build --target binary --output type=local,dest=bin .
 ./bin/rollpin version
 ```
 
@@ -75,6 +86,14 @@ make docker
 rollpin init /srv/homelab/docker /srv/homelab/media-stack
 rollpin validate --config rollpin.yaml
 ```
+
+`rollpin init` inspects Compose `profiles:` definitions and automatically pins (`policy: pin`, with a comment noting the profile) any profile-gated services that are not currently running, preventing update noise from dormant optional services.
+
+#### Secrets & `.env` loading
+
+Secret placeholders such as `${ROLLPIN_API_TOKEN}`, `${DISCORD_WEBHOOK_URL}`, and `${GITHUB_TOKEN}` in `rollpin.yaml` are expanded from process environment variables first, falling back automatically to a sibling `.env` file next to `rollpin.yaml` when present (or an explicit `--env-file /path/to/.env` / `ROLLPIN_ENV_FILE`). Already-exported process environment variables always take precedence over `.env`.
+
+Runtime backup hook variables (`${ROLLPIN_PROJECT}`, `${ROLLPIN_SERVICE}`, `${ROLLPIN_FROM_IMAGE}`, `${ROLLPIN_TO_IMAGE}`) are preserved during config loading and injected when the hook runs.
 
 See [`examples/rollpin.homelab.yaml`](examples/rollpin.homelab.yaml) for a complete, production-style multi-project configuration with backup hooks, DNS/HTTP/Prometheus smoke checks, coupled services, Authentik forward-auth, Discord webhooks, and Git auto-commit.
 
@@ -109,6 +128,23 @@ rollpin serve --config rollpin.yaml --listen 127.0.0.1:8080
 - **Healthcheck:** `http://127.0.0.1:8080/healthz`
 
 Auth supports either `Authorization: Bearer <ROLLPIN_API_TOKEN>` or a trusted reverse-proxy header (e.g., `X-Authentik-Username` / `Remote-User` behind Nginx Proxy Manager + Authentik).
+
+---
+
+## Production Native Deployment (systemd, sudoers, NPM + Authentik)
+
+Ready-to-adapt deployment templates live under `examples/`:
+
+- [`examples/rollpin.service`](examples/rollpin.service) — Native systemd unit (`User=rollpin`, `Group=docker`, `EnvironmentFile=`)
+- [`examples/sudoers-rollpin-backup`](examples/sudoers-rollpin-backup) — Narrow `NOPASSWD` sudoers drop-in for `0700 root:root` backup scripts
+- [`examples/npm-authentik-advanced.conf`](examples/npm-authentik-advanced.conf) — Nginx Proxy Manager `advanced_config` for Authentik forward-auth
+
+Key production host notes:
+
+1. **Systemd + `sudo` backup hooks:** If `backup_hook.command` invokes `sudo -n /usr/local/sbin/homelab-backup.sh` for a `0700 root:root` script, do **not** set `NoNewPrivileges=true` in `rollpin.service` — `NoNewPrivileges` blocks `sudo`'s setuid elevation.
+2. **Nginx Proxy Manager + Authentik `X-Authentik-Username` header:** NPM's generated `location /` includes `proxy_set_header` directives, which in Nginx silently wipe any `proxy_set_header` placed at `server` level. Place `proxy_set_header X-Authentik-Username $authentik_username;` inside an explicit `location /api/` block *after* `include conf.d/include/proxy.conf;` while stripping untrusted client `X-Authentik-*` headers (see [`examples/npm-authentik-advanced.conf`](examples/npm-authentik-advanced.conf)).
+3. **Bind to the Docker proxy bridge gateway:** For native systemd installs behind containerized NPM and Prometheus, set `server.listen` to the Docker bridge gateway IP (e.g. `172.19.0.1:8080`) instead of `0.0.0.0:8080` so containers can reach `rollpin` directly without exposing a LAN port. **Security note:** `server.trusted_header` trusts any client able to connect to `server.listen` — if untrusted containers share that bridge, restrict access to your reverse proxy (via a dedicated bridge or host firewall rule) or omit `trusted_header` and rely on `api_token`.
+4. **Snapshot-based homelab repos:** If your live Compose directories are not direct Git working trees, set `git.enabled: false` in `rollpin.yaml`.
 
 ---
 

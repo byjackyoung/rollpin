@@ -12,8 +12,13 @@ defaults:
   rollback_log_lines: 100
 
   # Pre-upgrade backup hook — aborts the rollout cleanly if the backup fails.
+  # Runtime variables ${ROLLPIN_PROJECT}, ${ROLLPIN_SERVICE}, ${ROLLPIN_FROM_IMAGE},
+  # and ${ROLLPIN_TO_IMAGE} are preserved at config load and injected when the hook runs.
+  # For hardened hosts with a 0700 root:root backup script, run rollpin as a non-root
+  # user with a narrow sudoers rule (see examples/sudoers-rollpin-backup; enable
+  # `env_keep` there if your backup script reads ROLLPIN_* env vars through sudo):
   backup_hook:
-    command: "/usr/local/sbin/homelab-backup.sh --service ${ROLLPIN_PROJECT}/${ROLLPIN_SERVICE}"
+    command: "sudo -n /usr/local/sbin/homelab-backup.sh"
     timeout: 5m
     abort_on_failure: true
 
@@ -32,14 +37,23 @@ notifications:
   on_rollback: true
 
 git:
+  # Set enabled: false if your homelab repo uses exported snapshots rather than
+  # live Git working trees under the Compose directories.
   enabled: true
   repo_path: /srv/homelab
   auto_commit: true
   commit_prefix: "chore(containers):"
 
 server:
+  # For native systemd installs behind containerized Nginx Proxy Manager + Prometheus,
+  # bind to the Docker proxy bridge gateway (e.g. 172.19.0.1:8080) instead of 0.0.0.0
+  # to keep the port off the LAN while allowing containers to reach rollpin directly.
   listen: 127.0.0.1:8080
   # Protect the API/UI with either a Bearer token or forward-auth proxy header (e.g. Authentik / NPM).
+  # Security note: `trusted_header` trusts any client able to reach `server.listen`. If untrusted
+  # containers share that Docker bridge, restrict `server.listen` to the reverse proxy IP via host
+  # firewall/dedicated bridge, or leave `trusted_header` empty and use `api_token` only.
+  # See examples/npm-authentik-advanced.conf for the required NPM `location /api/` header config.
   api_token: "${ROLLPIN_API_TOKEN}"
   trusted_header: "X-Authentik-Username"
 
@@ -116,3 +130,7 @@ projects:
             retries: 4
       jellyfin:
         policy: notify
+      # Optional dormant Compose profile services (e.g. `profiles: ["4k"]`) can be pinned
+      # to avoid update noise (`rollpin init` pins non-running profile services automatically):
+      radarr4k:
+        policy: pin

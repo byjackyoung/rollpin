@@ -179,10 +179,23 @@ func LoadProject(name, pathOrDir, explicitEnvFile string) (*Project, error) {
 				}
 			}
 		}
-		if profs := mapLookup(svcVal, "profiles"); profs != nil && profs.Kind == yaml.SequenceNode {
-			for _, item := range profs.Content {
-				if item.Kind == yaml.ScalarNode {
-					spec.Profiles = append(spec.Profiles, item.Value)
+		if profs := mapLookup(svcVal, "profiles"); profs != nil {
+			if profs.Kind == yaml.AliasNode && profs.Alias != nil {
+				profs = profs.Alias
+			}
+			switch profs.Kind {
+			case yaml.SequenceNode:
+				for _, item := range profs.Content {
+					if item.Kind == yaml.AliasNode && item.Alias != nil {
+						item = item.Alias
+					}
+					if item.Kind == yaml.ScalarNode && item.Value != "" {
+						spec.Profiles = append(spec.Profiles, item.Value)
+					}
+				}
+			case yaml.ScalarNode:
+				if profs.Value != "" {
+					spec.Profiles = append(spec.Profiles, profs.Value)
 				}
 			}
 		}
