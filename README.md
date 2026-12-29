@@ -177,6 +177,43 @@ Add `pin_major: true` on stateful services (such as PostgreSQL) to never propose
 
 ---
 
+## Container Image (GHCR)
+
+Multi-architecture container images (`linux/amd64`, `linux/arm64`) are built and published automatically to GitHub Container Registry via [`.github/workflows/publish.yml`](.github/workflows/publish.yml):
+
+```bash
+docker pull ghcr.io/byjackyoung/rollpin:v0.1.0
+```
+
+### Available Tags
+
+| Tag | Published On | Description |
+| --- | --- | --- |
+| `vX.Y.Z` (e.g. `v0.1.0`) | SemVer tag push (`v*.*.*`) | Immutable release tag — **recommended for pinning** in Compose files |
+| `vX.Y` (e.g. `v0.1`) | Stable SemVer tag push | Latest patch release within a minor series (skipped for prereleases like `v0.1.0-rc.1`) |
+| `sha-<short>` (e.g. `sha-fbe7119`) | `main` & tag pushes | Immutable commit-pinned image |
+| `main` | Push to `main` | Rolling image built from the `main` branch |
+| `latest` | Stable SemVer tag push | Latest stable release (never updated by prereleases or `main` pushes) |
+
+Tagged `v*.*.*` releases also attach prebuilt static Linux binaries (`rollpin-linux-amd64`, `rollpin-linux-arm64`) and `checksums.txt` to the corresponding GitHub Release for native systemd deployments.
+
+### Homelab Compose Deployment
+
+See [`examples/compose.yaml`](examples/compose.yaml) for a ready-to-use Compose stack pulling from `ghcr.io/byjackyoung/rollpin:<pinned-tag>` with `/var/run/docker.sock`, persistent state volume, healthcheck, and matching host-path mounts (mount your managed Compose directories at the **exact same path** inside the container, e.g. `/srv/homelab:/srv/homelab`, so relative bind mounts resolve identically on the host Docker daemon).
+
+### GHCR Package Visibility & Authentication
+
+Newly published GHCR packages default to **private** on GitHub:
+
+- **Public pull (no login needed on homelab hosts):** After the first publish, make the package public once in GitHub under **Packages → `rollpin` → Package settings → Danger Zone → Change visibility → Public**.
+- **Private pull:** Authenticate each Docker host with a GitHub Personal Access Token (classic) carrying the `read:packages` scope:
+
+```bash
+echo "$GHCR_READ_PACKAGES_TOKEN" | docker login ghcr.io -u byjackyoung --password-stdin
+```
+
+---
+
 ## Testing
 
 The test suite includes a mock OCI Distribution v2 registry (Bearer auth + pagination + manifest digests + OCI labels), YAML round-trip preservation tests with anchors/merge keys/comments/`.env`, GitHub Releases breaking-change/CVE extraction tests, HTTP/TCP/Prometheus smoke check tests, and failure-injection rollout/auto-rollback integration tests:
