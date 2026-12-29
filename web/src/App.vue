@@ -4,6 +4,7 @@ import { api, getStoredToken, setStoredToken, UnauthorizedError } from './api'
 import ApprovalModal from './components/ApprovalModal.vue'
 import HistoryList from './components/HistoryList.vue'
 import Icon from './components/Icon.vue'
+import RollpinLogo from './components/RollpinLogo.vue'
 import { formatInterval, formatRelativeTime, shortDigest } from './utils/format'
 import type { OverviewResponse, RolloutRecord, ServiceStatus } from './types'
 
@@ -116,6 +117,16 @@ const alertCount = computed(
     ).length,
 )
 
+const severityCounts = computed(() => ({
+  patch: overview.value?.report?.by_severity?.patch || 0,
+  minor: overview.value?.report?.by_severity?.minor || 0,
+  major: overview.value?.report?.by_severity?.major || 0,
+}))
+
+const totalOutdated = computed(
+  () => severityCounts.value.patch + severityCounts.value.minor + severityCounts.value.major,
+)
+
 const filteredServices = computed(() => {
   const q = search.value.trim().toLowerCase()
   return services.value.filter((svc) => {
@@ -148,10 +159,10 @@ const groupedProjects = computed(() => {
     list.push(svc)
     map.set(svc.project, list)
   }
-  return Array.from(map.entries()).map(([project, items]) => ({
-    project,
-    items,
-  }))
+  return Array.from(map.entries()).map(([project, items]) => {
+    const file = items[0]?.compose_file?.split('/').pop() || 'compose.yaml'
+    return { project, file, items }
+  })
 })
 
 function severityClass(sev: string): string {
@@ -167,35 +178,39 @@ function severityClass(sev: string): string {
   }
 }
 
+function railClass(svc: ServiceStatus): string {
+  if (svc.error) return 'rail-major'
+  if (svc.is_digest_only) return ''
+  if (!svc.has_update) return 'rail-current'
+  if (svc.changelog?.has_security_fix || svc.severity === 'major') return 'rail-major'
+  if (svc.severity === 'minor') return 'rail-minor'
+  return 'rail-patch'
+}
+
 function severityLabel(sev: string): string {
   switch (sev) {
     case 'patch':
-      return 'Patch'
+      return 'PATCH'
     case 'minor':
-      return 'Minor'
+      return 'MINOR'
     case 'major':
-      return 'Major'
+      return 'MAJOR'
     default:
-      return 'Current'
+      return 'PINNED'
   }
 }
 
 function securitySummary(svc: ServiceStatus): string {
   const advs = svc.changelog?.security_advisories || []
-  if (advs.length === 0) return 'Security fix'
+  if (advs.length === 0) return 'SECURITY'
   if (advs.length === 1) return advs[0]
-  return `${advs.length} advisories`
+  return `${advs.length} CVEs`
 }
 
 onMounted(() => {
   const saved = localStorage.getItem(THEME_STORAGE_KEY)
-  if (saved === 'light' || saved === 'dark') {
-    applyTheme(saved)
-  } else if (window.matchMedia('(prefers-color-scheme: light)').matches) {
-    applyTheme('light')
-  } else {
-    applyTheme('dark')
-  }
+  // Default to Anodized Graphite dark mode for homelab ops; honor explicit user choice.
+  applyTheme(saved === 'light' ? 'light' : 'dark')
   void refresh()
 })
 </script>
@@ -205,19 +220,22 @@ onMounted(() => {
     <header class="topbar">
       <div class="topbar-inner">
         <div class="brand">
-          <div class="brand-mark" aria-hidden="true">
-            <Icon name="pin" :size="18" />
+          <div class="brand-mark">
+            <RollpinLogo :size="36" />
           </div>
           <div class="brand-text">
-            <h1 class="brand-title">rollpin</h1>
-            <span class="brand-subtitle">Pinned Container Rollouts &amp; Auto-Rollback</span>
+            <div class="brand-title-row">
+              <h1 class="brand-title">rollpin</h1>
+              <span class="brand-spec-pill">PIN-LOCK</span>
+            </div>
+            <span class="brand-subtitle">SAFE COMPOSE ROLLOUTS // AUTO-ROLLBACK</span>
           </div>
         </div>
 
         <div class="topbar-actions">
           <span v-if="overview?.report" class="status-meta" aria-live="polite">
             <span class="status-dot" :class="{ pulsing: scanning }" />
-            <span>{{ scanning ? 'Scanning...' : formatRelativeTime(overview.report.scanned_at) }}</span>
+            <span>{{ scanning ? 'SCANNING...' : formatRelativeTime(overview.report.scanned_at) }}</span>
           </span>
 
           <div class="topbar-controls">
@@ -229,7 +247,7 @@ onMounted(() => {
             <button
               class="btn btn-ghost btn-icon btn-sm"
               :aria-label="theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
-              :title="theme === 'dark' ? 'Light theme' : 'Dark theme'"
+              :title="theme === 'dark' ? 'Switch to Warm Alabaster' : 'Switch to Anodized Graphite'"
               @click="toggleTheme"
             >
               <Icon :name="theme === 'dark' ? 'sun' : 'moon'" :size="15" />
@@ -271,46 +289,70 @@ onMounted(() => {
       <template v-else>
         <div v-if="errorBanner" class="callout danger" role="alert">{{ errorBanner }}</div>
 
-        <!-- 24-Column Responsive KPI Strip -->
+        <!-- 24-Column Instrument Rack Summary -->
         <section class="grid-24" aria-label="Operational summary">
           <div class="kpi-tile">
             <div class="kpi-header">
-              <span class="kpi-label">Tracked Services</span>
+              <span class="kpi-code">01 · FLEET</span>
+              <span class="kpi-led" />
             </div>
             <div class="kpi-value">{{ overview?.report?.total_services ?? 0 }}</div>
-            <div class="kpi-caption">Policy: {{ overview?.default_policy || 'notify' }}</div>
+            <div class="kpi-caption">policy:{{ overview?.default_policy || 'notify' }}</div>
           </div>
 
           <div class="kpi-tile">
             <div class="kpi-header">
-              <span class="kpi-label">Updates Available</span>
+              <span class="kpi-code">02 · DRIFT</span>
+              <span class="kpi-led" :class="totalOutdated > 0 ? 'accent' : 'success'" />
             </div>
-            <div
-              class="kpi-value"
-              :class="(overview?.report?.outdated_count || 0) > 0 ? 'accent' : 'success'"
-            >
+            <div class="kpi-value" :class="totalOutdated > 0 ? 'accent' : 'success'">
               {{ overview?.report?.outdated_count ?? 0 }}
             </div>
+            <div class="kpi-meter" aria-hidden="true">
+              <template v-if="totalOutdated > 0">
+                <span
+                  v-if="severityCounts.patch > 0"
+                  class="kpi-meter-seg patch"
+                  :style="{ flex: severityCounts.patch }"
+                />
+                <span
+                  v-if="severityCounts.minor > 0"
+                  class="kpi-meter-seg minor"
+                  :style="{ flex: severityCounts.minor }"
+                />
+                <span
+                  v-if="severityCounts.major > 0"
+                  class="kpi-meter-seg major"
+                  :style="{ flex: severityCounts.major }"
+                />
+              </template>
+              <span v-else class="kpi-meter-seg ok" />
+            </div>
             <div class="kpi-caption">
-              <span>{{ overview?.report?.by_severity?.patch || 0 }} patch</span>
+              <span>{{ severityCounts.patch }}p</span>
               <span>·</span>
-              <span>{{ overview?.report?.by_severity?.minor || 0 }} minor</span>
+              <span>{{ severityCounts.minor }}m</span>
               <span>·</span>
-              <span>{{ overview?.report?.by_severity?.major || 0 }} major</span>
+              <span>{{ severityCounts.major }}M</span>
             </div>
           </div>
 
           <div class="kpi-tile">
             <div class="kpi-header">
-              <span class="kpi-label">Verified Rollouts</span>
+              <span class="kpi-code">03 · VERIFIED</span>
+              <span class="kpi-led success" />
             </div>
             <div class="kpi-value success">{{ overview?.rollouts_succeeded ?? 0 }}</div>
-            <div class="kpi-caption">Git commit: {{ overview?.git_enabled ? 'enabled' : 'off' }}</div>
+            <div class="kpi-caption">git:{{ overview?.git_enabled ? 'auto' : 'off' }}</div>
           </div>
 
           <div class="kpi-tile">
             <div class="kpi-header">
-              <span class="kpi-label">Auto-Rollbacks</span>
+              <span class="kpi-code">04 · ROLLBACKS</span>
+              <span
+                class="kpi-led"
+                :class="(overview?.rollouts_rolledback || 0) > 0 ? 'warning' : ''"
+              />
             </div>
             <div
               class="kpi-value"
@@ -318,11 +360,11 @@ onMounted(() => {
             >
               {{ overview?.rollouts_rolledback ?? 0 }}
             </div>
-            <div class="kpi-caption">Every {{ formatInterval(overview?.scan_interval) }}</div>
+            <div class="kpi-caption">cadence:{{ formatInterval(overview?.scan_interval) }}</div>
           </div>
         </section>
 
-        <!-- Navigation & Filter Workspace Bar -->
+        <!-- Navigation & Filter Bar -->
         <section class="workspace-bar">
           <div class="segmented-control" role="tablist" aria-label="Workspace views">
             <button
@@ -332,7 +374,7 @@ onMounted(() => {
               :class="{ active: activeTab === 'services' }"
               @click="activeTab = 'services'"
             >
-              <span>Services</span>
+              <span>Stacks</span>
               <span class="count-chip">{{ services.length }}</span>
             </button>
             <button
@@ -342,7 +384,7 @@ onMounted(() => {
               :class="{ active: activeTab === 'history' }"
               @click="activeTab = 'history'"
             >
-              <span>History</span>
+              <span>Audit Log</span>
               <span class="count-chip">{{ history.length }}</span>
             </button>
           </div>
@@ -406,7 +448,7 @@ onMounted(() => {
           </div>
         </section>
 
-        <!-- Services Grouped by Compose Project -->
+        <!-- Compose Stack Shelves -->
         <section v-if="activeTab === 'services'">
           <div v-if="loading && !overview" class="empty-state">Loading rollpin state...</div>
           <div v-else-if="groupedProjects.length === 0" class="empty-state">
@@ -422,7 +464,7 @@ onMounted(() => {
               v-for="group in groupedProjects"
               :key="group.project"
               class="project-section"
-              :aria-label="`Compose project ${group.project}`"
+              :aria-label="`Compose stack ${group.project}`"
             >
               <div class="project-section-header">
                 <h2 class="project-title">
@@ -430,6 +472,7 @@ onMounted(() => {
                   <span>{{ group.project }}</span>
                   <span class="count-chip">{{ group.items.length }}</span>
                 </h2>
+                <span class="project-file-tag">{{ group.file }}</span>
               </div>
 
               <div class="project-list">
@@ -437,10 +480,13 @@ onMounted(() => {
                   v-for="svc in group.items"
                   :key="svc.id"
                   class="service-row"
-                  :class="{
-                    'is-dismissed':
-                      svc.has_update && overview?.dismissed?.[svc.id] === svc.candidate_tag,
-                  }"
+                  :class="[
+                    railClass(svc),
+                    {
+                      'is-dismissed':
+                        svc.has_update && overview?.dismissed?.[svc.id] === svc.candidate_tag,
+                    },
+                  ]"
                 >
                   <div class="service-main">
                     <!-- Column 1: Service Identity & Risk Signals -->
@@ -453,21 +499,18 @@ onMounted(() => {
                           {{ severityLabel(svc.severity) }}
                         </span>
                         <span v-else-if="svc.is_digest_only" class="tag-badge badge-neutral">
-                          Digest Pin
+                          DIGEST
                         </span>
                         <span v-else-if="svc.error" class="tag-badge badge-major">
                           <span class="dot" />
-                          Scan Error
+                          ERROR
                         </span>
                         <span v-else class="tag-badge badge-current">
                           <span class="dot" />
-                          Current
+                          PINNED
                         </span>
 
-                        <span
-                          v-if="svc.policy !== 'notify'"
-                          class="tag-badge badge-neutral"
-                        >
+                        <span v-if="svc.policy !== 'notify'" class="tag-badge badge-neutral">
                           {{ svc.policy }}
                         </span>
                       </div>
@@ -475,7 +518,7 @@ onMounted(() => {
                       <div class="service-repo">
                         {{ svc.registry }}/{{ svc.repository }}
                         <template v-if="svc.coupled_services?.length">
-                          · coupled with {{ svc.coupled_services.join(', ') }}
+                          · coupled: {{ svc.coupled_services.join(', ') }}
                         </template>
                       </div>
 
@@ -496,12 +539,12 @@ onMounted(() => {
                           class="tag-badge badge-breaking"
                         >
                           <Icon name="alert" :size="12" />
-                          Breaking
+                          BREAKING
                         </span>
                       </div>
                     </div>
 
-                    <!-- Column 2: Pinned Version Transition -->
+                    <!-- Column 2: Version Pin Track -->
                     <div class="version-diff">
                       <span class="version-pair">
                         <span class="version-from">
@@ -517,12 +560,13 @@ onMounted(() => {
                           <span class="version-to">{{ svc.candidate_tag }}</span>
                         </template>
                       </span>
-                      <span
+                      <button
                         v-if="svc.latest_patch_tag && svc.latest_patch_tag !== svc.candidate_tag"
-                        class="version-hint"
+                        class="version-hint-btn"
+                        @click="openApprove(svc, svc.latest_patch_tag)"
                       >
-                        Patch {{ svc.latest_patch_tag }} available
-                      </span>
+                        safe patch {{ svc.latest_patch_tag }}
+                      </button>
                     </div>
 
                     <!-- Column 3: Actions -->
@@ -555,10 +599,7 @@ onMounted(() => {
                         />
                       </button>
 
-                      <button
-                        class="btn btn-ghost btn-sm"
-                        @click="toggleDismiss(svc)"
-                      >
+                      <button class="btn btn-ghost btn-sm" @click="toggleDismiss(svc)">
                         {{ overview?.dismissed?.[svc.id] === svc.candidate_tag ? 'Restore' : 'Skip' }}
                       </button>
                     </div>
@@ -569,7 +610,7 @@ onMounted(() => {
                   <div v-if="expandedNotes[svc.id] && svc.changelog" class="notes-drawer">
                     <div class="notes-header">
                       <span class="notes-title">
-                        Release Notes · {{ svc.changelog.repo }}
+                        RELEASE NOTES // {{ svc.changelog.repo }}
                       </span>
                       <a
                         v-if="svc.changelog.compare_url"
@@ -615,7 +656,7 @@ onMounted(() => {
           </div>
         </section>
 
-        <!-- Rollout & Rollback Audit History -->
+        <!-- Audit Ledger -->
         <section v-else aria-label="Rollout and rollback history">
           <HistoryList
             :history="history"

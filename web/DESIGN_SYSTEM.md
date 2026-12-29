@@ -31,9 +31,9 @@ Synthesized from **Apple HIG** (base: clarity, deference, typography, accessibil
 - **Medium (`600px – 959px`):** 24-column grid, 4×6-column KPI strip, side-by-side filter toolbar.
 - **Expanded (`>= 960px`):** Full 24-column operational dashboard (`max-width: 1120px`), structured horizontal service rows aligned on a clean grid.
 
-## 4. Color, Surface & Accessibility Rules
+## 4. Brand Identity, Materiality & Accessibility
 
-- Neutral charcoal dark mode (`#0a0a0c` -> `#131316` -> `#1b1b20`) and crisp light mode (`#f5f5f7` -> `#ffffff` -> `#f0f0f3`), switching seamlessly via `data-theme` and `prefers-color-scheme`.
-- Semantic color is reserved strictly for status/severity/risk (green = verified/current, blue = accent/patch, amber = minor/warning, red = major/security/rollback).
-- Minimum interactive target height: `36px` desktop, `44px` on coarse touch pointers.
-- Visible `2px` focus rings (`:focus-visible`) on every interactive control; full ARIA tablist/dialog roles and `Escape` dismissal.
+- **Logo (`RollpinLogo` / `favicon.svg` / `docs/logo.svg`):** Inspired by an ISO-8752 slotted spring pin cross-section — a chamfered split C-collar housing a locked Signal Vermilion core pin and expansion slot key.
+- **Materiality & Palette:** Anodized Graphite dark mode (`#111110` -> `#191816` -> `#23221F`, default) and Warm Alabaster light mode (`#EFECE6` -> `#FAF8F4` -> `#F2EFE9`), accented with International Signal Orange (`#F05A22` dark / `#DC4B16` light).
+- **Typography:** `IBM Plex Sans` + `IBM Plex Mono` with graceful system fallbacks.
+- **Semantic Color & Accessibility:** Semantic colors (emerald/blue/amber/crimson) are reserved strictly for status/severity/risk and left-edge rack rails. Minimum interactive target height: `36px` desktop, `44px` on coarse touch pointers; `:focus-visible` `2px` rings and full ARIA tablist/dialog roles throughout.

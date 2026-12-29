@@ -47,18 +47,32 @@ function outcomeBadgeClass(outcome: string): string {
   }
 }
 
+function railClass(outcome: string): string {
+  switch (outcome) {
+    case 'succeeded':
+      return 'rail-current'
+    case 'rolled_back':
+    case 'failed':
+      return 'rail-major'
+    case 'aborted':
+      return 'rail-minor'
+    default:
+      return ''
+  }
+}
+
 function outcomeLabel(outcome: string): string {
   switch (outcome) {
     case 'succeeded':
-      return 'Verified'
+      return 'VERIFIED'
     case 'rolled_back':
-      return 'Auto-Rolled Back'
+      return 'AUTO-ROLLED BACK'
     case 'aborted':
-      return 'Aborted'
+      return 'ABORTED'
     case 'failed':
-      return 'Failed'
+      return 'FAILED'
     default:
-      return outcome
+      return outcome.toUpperCase()
   }
 }
 </script>
@@ -70,7 +84,12 @@ function outcomeLabel(outcome: string): string {
   </div>
 
   <div v-else class="history-list">
-    <article v-for="rec in history" :key="rec.id" class="history-row">
+    <article
+      v-for="rec in history"
+      :key="rec.id"
+      class="history-row"
+      :class="railClass(rec.outcome)"
+    >
       <div class="history-top">
         <div class="service-identity">
           <div class="service-name-line">

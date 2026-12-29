@@ -1,15 +1,18 @@
 /*
- * rollpin Design Tokens
- * Base: Apple HIG (clarity, deference, type hierarchy, accessibility)
- * Tokens & 4px Grid: Microsoft Fluent 2 + Atlassian 8px macro rhythm + IBM Carbon
- * Adaptive Breakpoints & 24-col Grid: Material 3 + Ant Design
+ * rollpin Design System Tokens
+ * Structure: Apple HIG (clarity, hierarchy, a11y) + Fluent 2 (4px scale)
+ *            + Ant Design (24-col grid) + Material 3 (breakpoints)
+ *            + Atlassian (8px macro rhythm) + IBM Carbon (structured density)
+ * Soul:      Dieter Rams / Braun / Teenage Engineering industrial precision
+ *            — Anodized Graphite (dark), Warm Alabaster (light), Signal Vermilion accent.
  */
 
 :root {
-  /* Typography */
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
-  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  /* Typography: IBM Plex Sans + IBM Plex Mono (engineered precision with warmth) */
+  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
+  /* 6-Step Type Scale (min 12px for WCAG readability) */
   --text-xs: 12px;
   --leading-xs: 16px;
   --text-sm: 13px;
@@ -34,7 +37,7 @@
   --space-10: 40px;
   --space-12: 48px;
 
-  /* Radii (Fluent 2) */
+  /* Radii (crisp machined corners) */
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
@@ -45,7 +48,7 @@
   --control-h: 36px;
   --control-h-touch: 44px;
 
-  /* Grid (Ant Design 24-col + IBM Carbon gutter) */
+  /* 24-Column Responsive Grid */
   --grid-cols: 24;
   --grid-gutter: 16px;
   --container-max: 1120px;
@@ -55,99 +58,113 @@
   --duration-base: 180ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
-  /* Dark Theme Default (Apple HIG Neutral Charcoal Surfaces) */
+  /* Default Theme: Anodized Graphite (Dark) */
   color-scheme: dark;
-  --bg-canvas: #0a0a0c;
-  --bg-surface: #131316;
-  --bg-elevated: #1b1b20;
-  --bg-subtle: #101013;
-  --bg-hover: #232329;
-  --bg-active: #2b2b33;
-  --bg-backdrop: rgba(0, 0, 0, 0.72);
+  --bg-canvas: #111110;
+  --bg-surface: #191816;
+  --bg-elevated: #23221F;
+  --bg-subtle: #141312;
+  --bg-hover: #2B2926;
+  --bg-active: #34322E;
+  --bg-backdrop: rgba(8, 8, 7, 0.78);
+  --grid-dot: rgba(243, 239, 232, 0.055);
 
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-default: rgba(255, 255, 255, 0.13);
-  --border-strong: rgba(255, 255, 255, 0.22);
+  --border-subtle: rgba(243, 239, 232, 0.08);
+  --border-default: rgba(243, 239, 232, 0.14);
+  --border-strong: rgba(243, 239, 232, 0.24);
+  --bevel-top: rgba(255, 255, 255, 0.06);
 
-  --fg-primary: #f4f4f6;
-  --fg-secondary: #a1a1aa;
-  --fg-tertiary: #71717a;
+  --fg-primary: #F3EFE8;
+  --fg-secondary: #A8A298;
+  --fg-tertiary: #7A756D;
 
-  /* Semantic Accents (Reserved strictly for meaning) */
-  --accent: #0a84ff;
-  --accent-hover: #3399ff;
-  --accent-fg: #ffffff;
-  --accent-surface: rgba(10, 132, 255, 0.14);
-  --accent-border: rgba(10, 132, 255, 0.32);
+  /* Brand Signature: International Signal Orange / Machined Vermilion */
+  --accent: #F05A22;
+  --accent-hover: #FF6B35;
+  --accent-active: #D94B16;
+  --accent-fg: #FFFBF8;
+  --accent-surface: rgba(240, 90, 34, 0.15);
+  --accent-border: rgba(240, 90, 34, 0.38);
 
-  --success: #30d158;
-  --success-text: #4ade80;
-  --success-surface: rgba(48, 209, 88, 0.12);
-  --success-border: rgba(48, 209, 88, 0.28);
+  /* Semantic Status Tokens (Strictly for meaning) */
+  --success: #2EB86A;
+  --success-text: #4ADE80;
+  --success-surface: rgba(46, 184, 106, 0.13);
+  --success-border: rgba(46, 184, 106, 0.30);
 
-  --warning: #ff9f0a;
-  --warning-text: #fbbf24;
-  --warning-surface: rgba(255, 159, 10, 0.13);
-  --warning-border: rgba(255, 159, 10, 0.30);
+  --warning: #E89B24;
+  --warning-text: #FBBF24;
+  --warning-surface: rgba(232, 155, 36, 0.14);
+  --warning-border: rgba(232, 155, 36, 0.32);
 
-  --danger: #ff453a;
-  --danger-text: #f87171;
-  --danger-surface: rgba(255, 69, 58, 0.13);
-  --danger-border: rgba(255, 69, 58, 0.32);
+  --danger: #E5484D;
+  --danger-text: #FF767A;
+  --danger-surface: rgba(229, 72, 77, 0.14);
+  --danger-border: rgba(229, 72, 77, 0.34);
 
-  --info-text: #60a5fa;
-  --info-surface: rgba(96, 165, 250, 0.13);
-  --info-border: rgba(96, 165, 250, 0.28);
+  --info: #3B82F6;
+  --info-text: #74B0FF;
+  --info-surface: rgba(59, 130, 246, 0.14);
+  --info-border: rgba(59, 130, 246, 0.30);
 
-  --focus-ring: #409cff;
-  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.56), 0 0 0 1px var(--border-default);
+  --focus-ring: #FF7A45;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), inset 0 1px 0 var(--bevel-top);
+  --shadow-btn-primary: 0 1px 2px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--border-default);
 }
 
+/* Warm Alabaster / Braun Instrument Light Theme */
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg-canvas: #f5f5f7;
-  --bg-surface: #ffffff;
-  --bg-elevated: #f9f9fb;
-  --bg-subtle: #f2f2f5;
-  --bg-hover: #ececf0;
-  --bg-active: #e2e2e8;
-  --bg-backdrop: rgba(15, 15, 20, 0.44);
+  --bg-canvas: #EFECE6;
+  --bg-surface: #FAF8F4;
+  --bg-elevated: #F2EFE9;
+  --bg-subtle: #EAE6DE;
+  --bg-hover: #E5E0D7;
+  --bg-active: #DCD6CB;
+  --bg-backdrop: rgba(24, 23, 21, 0.48);
+  --grid-dot: rgba(24, 23, 21, 0.065);
 
-  --border-subtle: rgba(0, 0, 0, 0.07);
-  --border-default: rgba(0, 0, 0, 0.12);
-  --border-strong: rgba(0, 0, 0, 0.22);
+  --border-subtle: rgba(24, 23, 21, 0.09);
+  --border-default: rgba(24, 23, 21, 0.15);
+  --border-strong: rgba(24, 23, 21, 0.26);
+  --bevel-top: rgba(255, 255, 255, 0.85);
 
-  --fg-primary: #111114;
-  --fg-secondary: #52525b;
-  --fg-tertiary: #71717a;
+  --fg-primary: #181715;
+  --fg-secondary: #57534E;
+  --fg-tertiary: #78716C;
 
-  --accent: #0071e3;
-  --accent-hover: #0077ed;
-  --accent-fg: #ffffff;
-  --accent-surface: rgba(0, 113, 227, 0.10);
-  --accent-border: rgba(0, 113, 227, 0.26);
+  --accent: #DC4B16;
+  --accent-hover: #EA5821;
+  --accent-active: #C23F10;
+  --accent-fg: #FFFDFB;
+  --accent-surface: rgba(220, 75, 22, 0.10);
+  --accent-border: rgba(220, 75, 22, 0.30);
 
-  --success: #16a34a;
-  --success-text: #15803d;
-  --success-surface: rgba(22, 163, 74, 0.10);
-  --success-border: rgba(22, 163, 74, 0.25);
+  --success: #18864B;
+  --success-text: #157540;
+  --success-surface: rgba(24, 134, 75, 0.10);
+  --success-border: rgba(24, 134, 75, 0.26);
 
-  --warning: #d97706;
-  --warning-text: #b45309;
-  --warning-surface: rgba(217, 119, 6, 0.10);
-  --warning-border: rgba(217, 119, 6, 0.26);
+  --warning: #B86B0A;
+  --warning-text: #9A5806;
+  --warning-surface: rgba(184, 107, 10, 0.11);
+  --warning-border: rgba(184, 107, 10, 0.28);
 
-  --danger: #dc2626;
-  --danger-text: #b91c1c;
-  --danger-surface: rgba(220, 38, 38, 0.10);
-  --danger-border: rgba(220, 38, 38, 0.26);
+  --danger: #C82C33;
+  --danger-text: #B4232A;
+  --danger-surface: rgba(200, 44, 51, 0.10);
+  --danger-border: rgba(200, 44, 51, 0.28);
 
-  --info-text: #1d4ed8;
-  --info-surface: rgba(37, 99, 235, 0.10);
-  --info-border: rgba(37, 99, 235, 0.24);
+  --info: #1D63D6;
+  --info-text: #1955BA;
+  --info-surface: rgba(29, 99, 214, 0.10);
+  --info-border: rgba(29, 99, 214, 0.25);
 
-  --focus-ring: #0071e3;
-  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.18), 0 0 0 1px var(--border-default);
+  --focus-ring: #DC4B16;
+  --shadow-card: 0 1px 2px rgba(24, 23, 21, 0.06), inset 0 1px 0 var(--bevel-top);
+  --shadow-btn-primary: 0 1px 2px rgba(220, 75, 22, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  --shadow-modal: 0 24px 64px rgba(24, 23, 21, 0.22), 0 0 0 1px var(--border-default);
 }
 
 @media (prefers-reduced-motion: reduce) {

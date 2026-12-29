@@ -1,4 +1,10 @@
-# rollpin
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/logo.svg">
+    <img alt="rollpin" src="docs/logo.svg" height="56">
+  </picture>
+</p>
 
 **Watchtower for people who actually pin versions and version-control their Docker Compose stacks.**
 
