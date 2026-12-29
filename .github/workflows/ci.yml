@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Go Test & Vet
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test -race -cover ./...
+
+  frontend-and-binary:
+    name: Vue 3 Build & Static Binary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Typecheck & build Vue 3 UI
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - name: Build static Go binary with embedded UI
+        run: CGO_ENABLED=0 go build -trimpath -o bin/rollpin ./cmd/rollpin
+      - name: Smoke test CLI
+        run: ./bin/rollpin version

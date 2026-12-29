@@ -1,0 +1,13 @@
+# Binaries & runtime state
+bin/
+.rollpin-state.json
+*.tmp
+
+# Frontend dependencies & build output (keep .gitkeep so bare go test compiles)
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep
+
+# Local overrides
+rollpin.local.yaml
+.env

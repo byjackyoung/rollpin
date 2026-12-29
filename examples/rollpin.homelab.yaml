@@ -1,0 +1,118 @@
+# Example rollpin configuration for a multi-project pinned Docker Compose homelab.
+# Secrets use ${ENV_VAR} expansion — never hardcode tokens, webhooks, or private IPs.
+
+state_file: /var/lib/rollpin/state.json
+scan_interval: 6h
+github_token: "${GITHUB_TOKEN}"
+
+defaults:
+  # Safe default: notify only and require explicit approval via CLI or Web UI.
+  # Opt in per-service to `auto-patch` or `auto-minor` for low-risk stacks.
+  policy: notify
+  rollback_log_lines: 100
+
+  # Pre-upgrade backup hook — aborts the rollout cleanly if the backup fails.
+  backup_hook:
+    command: "/usr/local/sbin/homelab-backup.sh --service ${ROLLPIN_PROJECT}/${ROLLPIN_SERVICE}"
+    timeout: 5m
+    abort_on_failure: true
+
+  health:
+    wait_timeout: 90s
+    poll_interval: 3s
+    # After container health passes, observe for 20s to catch delayed crash-loops.
+    stability_window: 20s
+
+notifications:
+  discord:
+    webhook_url: "${DISCORD_WEBHOOK_URL}"
+    username: "rollpin"
+  on_scan: true
+  on_rollout: true
+  on_rollback: true
+
+git:
+  enabled: true
+  repo_path: /srv/homelab
+  auto_commit: true
+  commit_prefix: "chore(containers):"
+
+server:
+  listen: 127.0.0.1:8080
+  # Protect the API/UI with either a Bearer token or forward-auth proxy header (e.g. Authentik / NPM).
+  api_token: "${ROLLPIN_API_TOKEN}"
+  trusted_header: "X-Authentik-Username"
+
+projects:
+  - name: adguard
+    path: /srv/homelab/docker/adguard
+    services:
+      adguardhome:
+        policy: notify
+        checks:
+          - name: dns-resolution
+            type: dns
+            address: 127.0.0.1:53
+            query: cloudflare.com
+            timeout: 5s
+            retries: 3
+
+  - name: authentik
+    path: /srv/homelab/docker/authentik
+    services:
+      postgresql:
+        # Keep Postgres on the current major series (e.g. 16.x-alpine) and always require approval.
+        policy: notify
+        pin_major: true
+      server:
+        # rollpin automatically detects that `server` and `worker` share ${AUTHENTIK_TAG}
+        # and rolls them out (or rolls them back) together atomically.
+        policy: notify
+        checks:
+          - name: authentik-ready
+            type: http
+            url: http://127.0.0.1:19000/-/health/ready/
+            expected_status: 204
+            retries: 5
+
+  - name: prometheus
+    path: /srv/homelab/docker/prometheus
+    services:
+      prometheus:
+        policy: notify
+        checks:
+          - name: prom-healthy
+            type: http
+            url: http://prometheus:9090/-/healthy
+            expected_status: 200
+      alertmanager:
+        policy: auto-patch
+      blackbox-exporter:
+        policy: auto-patch
+      node-exporter:
+        policy: auto-patch
+
+  - name: media-stack
+    path: /srv/homelab/media-stack
+    services:
+      # Opt-in auto-patch with automatic rollback for low-risk *arr apps:
+      bazarr:
+        policy: auto-patch
+      radarr:
+        policy: auto-patch
+      sonarr:
+        policy: auto-patch
+      prowlarr:
+        policy: auto-patch
+      # Coupled VPN gateway: recreate `transmission` whenever `gluetun` updates.
+      gluetun:
+        policy: notify
+        recreate_with: [transmission]
+        checks:
+          - name: blackbox-torrent-probe
+            type: prometheus
+            url: http://prometheus:9090
+            query: 'probe_success{job="blackbox_http",service="transmission"}'
+            retries: 4
+      jellyfin:
+        policy: notify
