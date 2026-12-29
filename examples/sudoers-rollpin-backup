@@ -1,0 +1,18 @@
+# Example sudoers drop-in allowing a non-root rollpin service user to run a
+# hardened (0700 root:root) pre-upgrade backup script non-interactively.
+#
+# Install:
+#   sudo cp examples/sudoers-rollpin-backup /etc/sudoers.d/rollpin-backup
+#   sudo chown root:root /etc/sudoers.d/rollpin-backup
+#   sudo chmod 0440 /etc/sudoers.d/rollpin-backup
+#   sudo visudo -cf /etc/sudoers.d/rollpin-backup
+#
+# Replace `rollpin` with the non-root User= configured in rollpin.service.
+# Trailing `""` forbids passing arbitrary arguments to the script; remove `""`
+# (or restrict to explicit flags) if your backup script expects arguments.
+#
+# Important: rollpin.service must NOT set `NoNewPrivileges=true`, or `sudo -n`
+# will fail to elevate.
+
+Defaults:rollpin !requiretty
+rollpin ALL=(root) NOPASSWD: /usr/local/sbin/homelab-backup.sh ""
