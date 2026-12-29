@@ -13,12 +13,12 @@ defineProps<{
     aria-hidden="true"
   >
     <defs>
-      <linearGradient id="rp-bui-mark" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <linearGradient id="rp-orbit-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
         <stop offset="0%" stop-color="#3B82F6" />
-        <stop offset="100%" stop-color="#2563EB" />
+        <stop offset="100%" stop-color="#4338CA" />
       </linearGradient>
     </defs>
-    <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#rp-bui-mark)" />
+    <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#rp-orbit-bg)" />
     <rect
       x="2.75"
       y="2.75"
@@ -26,21 +26,20 @@ defineProps<{
       height="58.5"
       rx="15.25"
       stroke="#FFFFFF"
-      stroke-opacity="0.22"
+      stroke-opacity="0.18"
       stroke-width="1.5"
     />
     <path
-      d="M44.5 23.5A15 15 0 1 0 47 32"
+      d="M 16 32 A 16 16 0 0 1 44.26 21.72"
       stroke="#FFFFFF"
-      stroke-width="5.5"
+      stroke-width="6.5"
       stroke-linecap="round"
     />
     <path
-      d="M44.5 16.5V24H37"
-      stroke="#FFFFFF"
-      stroke-width="4.5"
+      d="M 48 32 A 16 16 0 0 1 19.74 42.28"
+      stroke="#93C5FD"
+      stroke-width="6.5"
       stroke-linecap="round"
-      stroke-linejoin="round"
     />
     <circle cx="32" cy="32" r="5.5" fill="#FFFFFF" />
   </svg>
