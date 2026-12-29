@@ -66,6 +66,7 @@ func TestAPI_AuthMetricsScanDiffAndRollout(t *testing.T) {
 	mc := metrics.NewCollector()
 
 	srv := NewServer(cfg, sc, eng, store, mc, nil, nil)
+	t.Cleanup(srv.Close)
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
 

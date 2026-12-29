@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -30,6 +31,12 @@ type Server struct {
 	uiFS     fs.FS
 
 	scanning atomic.Bool
+
+	bgMu     sync.Mutex
+	bgClosed bool
+	bgCtx    context.Context
+	bgCancel context.CancelFunc
+	bgWg     sync.WaitGroup
 }
 
 // NewServer constructs an HTTP Server. uiFS may be nil when running API-only.
@@ -42,6 +49,7 @@ func NewServer(
 	not notify.Notifier,
 	uiFS fs.FS,
 ) *Server {
+	bgCtx, bgCancel := context.WithCancel(context.Background())
 	return &Server{
 		cfg:      cfg,
 		scanner:  sc,
@@ -50,7 +58,44 @@ func NewServer(
 		metrics:  mc,
 		notifier: not,
 		uiFS:     uiFS,
+		bgCtx:    bgCtx,
+		bgCancel: bgCancel,
 	}
+}
+
+// Close cancels and waits for any background post-rollout refresh tasks to finish.
+func (s *Server) Close() {
+	s.bgMu.Lock()
+	s.bgClosed = true
+	s.bgCancel()
+	s.bgMu.Unlock()
+	s.bgWg.Wait()
+}
+
+func (s *Server) triggerBackgroundScan() {
+	s.bgMu.Lock()
+	if s.bgClosed {
+		s.bgMu.Unlock()
+		return
+	}
+	s.bgWg.Add(1)
+	s.bgMu.Unlock()
+
+	go func() {
+		defer s.bgWg.Done()
+		if !s.scanning.CompareAndSwap(false, true) {
+			return
+		}
+		defer s.scanning.Store(false)
+		ctx, cancel := context.WithTimeout(s.bgCtx, 2*time.Minute)
+		defer cancel()
+		if rep, err := s.scanner.ScanAll(ctx, scanner.Options{FetchChangelogs: true}); err == nil && s.bgCtx.Err() == nil {
+			_ = s.store.SetLastScan(rep)
+			if s.metrics != nil {
+				s.metrics.RecordScan(rep)
+			}
+		}
+	}()
 }
 
 // Handler returns the complete http.Handler (routes + auth middleware + SPA).
@@ -287,20 +332,7 @@ func (s *Server) handleRollout(w http.ResponseWriter, r *http.Request) {
 		}
 		// Refresh scan state in background after a succeeded rollout so UI reflects the new pin.
 		if rec.Outcome == rollout.OutcomeSucceeded {
-			go func() {
-				if !s.scanning.CompareAndSwap(false, true) {
-					return
-				}
-				defer s.scanning.Store(false)
-				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-				defer cancel()
-				if rep, err := s.scanner.ScanAll(ctx, scanner.Options{FetchChangelogs: true}); err == nil {
-					_ = s.store.SetLastScan(rep)
-					if s.metrics != nil {
-						s.metrics.RecordScan(rep)
-					}
-				}
-			}()
+			s.triggerBackgroundScan()
 		}
 	}
 
