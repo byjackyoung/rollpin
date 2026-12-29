@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '../api'
+import { formatDuration } from '../utils/format'
 import type { PatchPreview, RolloutRecord, ServiceStatus } from '../types'
+import Icon from './Icon.vue'
 
 const props = defineProps<{
   service: ServiceStatus | null
@@ -23,13 +25,19 @@ const resultRecord = ref<RolloutRecord | null>(null)
 
 const tagOptions = computed(() => {
   if (!props.service) return []
-  const set = new Set<string>()
-  if (props.initialTag) set.add(props.initialTag)
-  if (props.service.latest_patch_tag) set.add(props.service.latest_patch_tag)
-  if (props.service.latest_minor_tag) set.add(props.service.latest_minor_tag)
-  if (props.service.latest_major_tag) set.add(props.service.latest_major_tag)
-  if (props.service.candidate_tag) set.add(props.service.candidate_tag)
-  return Array.from(set)
+  const options: Array<{ tag: string; label: string }> = []
+  const seen = new Set<string>()
+  const add = (tag?: string, note?: string) => {
+    if (!tag || seen.has(tag)) return
+    seen.add(tag)
+    options.push({ tag, label: note ? `${tag} (${note})` : tag })
+  }
+  add(props.initialTag)
+  add(props.service.latest_patch_tag, 'safe patch')
+  add(props.service.latest_minor_tag, 'minor')
+  add(props.service.latest_major_tag, 'major')
+  add(props.service.candidate_tag, 'latest')
+  return options
 })
 
 async function loadDiff() {
@@ -66,6 +74,15 @@ watch(selectedTag, () => {
   }
 })
 
+function onKeyDown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && props.service && !running.value) {
+    emit('close')
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', onKeyDown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown))
+
 async function runRollout(dryRun: boolean) {
   if (!props.service || !selectedTag.value) return
   running.value = true
@@ -89,100 +106,160 @@ async function runRollout(dryRun: boolean) {
   }
 }
 
-function diffLines(diff: string): Array<{ text: string; cls: string }> {
-  return diff.split('\n').map((line) => {
-    if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('@@')) {
-      return { text: line, cls: 'diff-hdr' }
-    }
-    if (line.startsWith('+')) return { text: line, cls: 'diff-add' }
-    if (line.startsWith('-')) return { text: line, cls: 'diff-del' }
-    return { text: line, cls: 'diff-ctx' }
-  })
+function diffLines(diff: string): Array<{ text: string; kind: string }> {
+  return diff
+    .replace(/\n$/, '')
+    .split('\n')
+    .map((line) => {
+      if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('@@')) {
+        return { text: line, kind: 'hdr' }
+      }
+      if (line.startsWith('+')) return { text: line, kind: 'add' }
+      if (line.startsWith('-')) return { text: line, kind: 'del' }
+      return { text: line, kind: 'ctx' }
+    })
+}
+
+function shortFileName(fullPath: string): string {
+  const parts = fullPath.split('/')
+  return parts.slice(-2).join('/')
 }
 </script>
 
 <template>
-  <div v-if="service" class="modal-backdrop" @click.self="emit('close')">
-    <div class="modal">
-      <div style="display: flex; justify-content: space-between; align-items: start; gap: 12px">
+  <div
+    v-if="service"
+    class="modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    :aria-label="`Approve staged rollout for ${service.id}`"
+    @click.self="!running && emit('close')"
+  >
+    <div class="modal-sheet">
+      <div class="modal-header">
         <div>
-          <h2>Approve Staged Rollout</h2>
-          <div style="font-family: var(--mono); font-size: 13px; color: var(--muted)">
-            {{ service.id }}
-          </div>
+          <h2 class="modal-title">Approve Staged Rollout</h2>
+          <div class="modal-subtitle">{{ service.project }} / {{ service.service }}</div>
         </div>
-        <button class="btn btn-sm" @click="emit('close')">Close</button>
-      </div>
-
-      <div style="margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
-        <span class="tag-chip">{{ service.current_tag || service.current_image }}</span>
-        <span style="color: var(--muted)">→</span>
-        <select v-model="selectedTag" class="tag-select" :disabled="running">
-          <option v-for="t in tagOptions" :key="t" :value="t">{{ t }}</option>
-        </select>
-        <span v-if="diffPreview && diffPreview.affected_services.length > 1" class="badge badge-policy">
-          Coupled: {{ diffPreview.affected_services.join(', ') }}
-        </span>
-      </div>
-
-      <div v-if="service.changelog?.has_breaking_changes" class="banner banner-error" style="margin-top: 14px; margin-bottom: 0">
-        <strong>Breaking changes detected in release notes:</strong>
-        <ul style="margin: 6px 0 0; padding-left: 18px">
-          <li v-for="(line, i) in service.changelog.breaking_highlights" :key="i">{{ line }}</li>
-        </ul>
-      </div>
-
-      <div v-if="errorMsg" class="banner banner-error" style="margin-top: 14px; margin-bottom: 0">
-        {{ errorMsg }}
-      </div>
-
-      <div style="margin-top: 16px">
-        <div style="font-size: 12px; color: var(--muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.04em">
-          Exact YAML / .env Diff Preview
-        </div>
-        <div v-if="loadingDiff" style="font-size: 13px; color: var(--muted)">Computing diff...</div>
-        <div v-else-if="diffPreview" class="diff-view">
-          <template v-for="f in diffPreview.files" :key="f.path">
-            <span v-for="(ln, idx) in diffLines(f.unified_diff)" :key="idx" :class="ln.cls">{{ ln.text }}</span>
-          </template>
-        </div>
-      </div>
-
-      <label style="display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 13px; color: var(--muted)">
-        <input v-model="skipBackup" type="checkbox" :disabled="running" />
-        Skip pre-upgrade backup hook for this rollout
-      </label>
-
-      <div v-if="resultRecord" style="margin-top: 16px">
-        <div
-          class="banner"
-          :class="resultRecord.outcome === 'succeeded' || resultRecord.outcome === 'dry_run' ? 'banner-info' : 'banner-error'"
-          style="margin-bottom: 8px"
+        <button
+          class="btn btn-ghost btn-icon btn-sm"
+          aria-label="Close modal"
+          :disabled="running"
+          @click="emit('close')"
         >
-          <strong>Outcome: {{ resultRecord.outcome.toUpperCase() }}</strong>
-          <span v-if="resultRecord.duration_ms"> ({{ resultRecord.duration_ms }}ms)</span>
-          <div v-if="resultRecord.failure_reason" style="margin-top: 4px">{{ resultRecord.failure_reason }}</div>
-          <div v-if="resultRecord.outcome === 'rolled_back'" style="margin-top: 4px">
-            Previous pinned tag restored automatically ({{ resultRecord.rollback_verified ? 'verified healthy' : 'verify manually' }}).
-          </div>
-          <div v-if="resultRecord.git_commit" style="margin-top: 4px">
-            Committed to Git: <code>{{ resultRecord.git_commit }}</code>
-          </div>
-        </div>
-
-        <div v-if="resultRecord.checks?.length" class="check-list">
-          <div v-for="chk in resultRecord.checks" :key="chk.name" class="check-item">
-            <span>
-              <strong>{{ chk.passed ? 'PASS' : 'FAIL' }}</strong> · {{ chk.name }} ({{ chk.type }})
-            </span>
-            <span style="color: var(--muted)">{{ chk.message }}</span>
-          </div>
-        </div>
-
-        <pre v-if="resultRecord.captured_logs" class="logs-pre">{{ resultRecord.captured_logs }}</pre>
+          <Icon name="x" :size="16" />
+        </button>
       </div>
 
-      <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; flex-wrap: wrap">
+      <div class="modal-body">
+        <div class="version-diff">
+          <div class="version-pair">
+            <span class="version-from">{{ service.current_tag || service.current_image }}</span>
+            <span class="version-arrow"><Icon name="arrow-right" :size="14" /></span>
+            <select
+              v-model="selectedTag"
+              class="select select-mono"
+              aria-label="Target version tag"
+              :disabled="running"
+            >
+              <option v-for="opt in tagOptions" :key="opt.tag" :value="opt.tag">
+                {{ opt.label }}
+              </option>
+            </select>
+          </div>
+          <span
+            v-if="diffPreview && diffPreview.affected_services.length > 1"
+            class="tag-badge badge-neutral"
+          >
+            <Icon name="layers" :size="12" />
+            Coupled: {{ diffPreview.affected_services.join(', ') }}
+          </span>
+        </div>
+
+        <div v-if="service.changelog?.has_breaking_changes" class="callout warning">
+          <strong>Breaking changes mentioned in release notes</strong>
+          <ul class="callout-list">
+            <li v-for="(line, i) in service.changelog.breaking_highlights" :key="i">{{ line }}</li>
+          </ul>
+        </div>
+
+        <div v-if="errorMsg" class="callout danger">
+          {{ errorMsg }}
+        </div>
+
+        <div>
+          <span class="field-label">Format-Preserving File Diff Preview</span>
+          <div v-if="loadingDiff" class="callout">Computing exact YAML diff...</div>
+          <div v-else-if="diffPreview" class="diff-frame">
+            <template v-for="f in diffPreview.files" :key="f.path">
+              <div class="diff-file-header">{{ shortFileName(f.path) }}</div>
+              <pre class="diff-code"><span
+                v-for="(ln, idx) in diffLines(f.unified_diff)"
+                :key="idx"
+                class="diff-line"
+                :class="ln.kind"
+              >{{ ln.text }}</span></pre>
+            </template>
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input v-model="skipBackup" type="checkbox" :disabled="running" />
+          <span>Skip pre-upgrade backup hook for this rollout</span>
+        </label>
+
+        <div v-if="resultRecord" class="project-section">
+          <div
+            class="callout"
+            :class="
+              resultRecord.outcome === 'succeeded'
+                ? 'success'
+                : resultRecord.outcome === 'dry_run'
+                  ? 'info'
+                  : 'danger'
+            "
+          >
+            <strong>
+              {{
+                resultRecord.outcome === 'dry_run'
+                  ? 'Dry run passed — no files or containers were modified'
+                  : `Outcome: ${resultRecord.outcome.replace('_', ' ')}`
+              }}
+              ({{ formatDuration(resultRecord.duration_ms) }})
+            </strong>
+            <span v-if="resultRecord.failure_reason">{{ resultRecord.failure_reason }}</span>
+            <span v-if="resultRecord.outcome === 'rolled_back'">
+              Previous pin restored automatically ({{
+                resultRecord.rollback_verified ? 'verified healthy' : 'verify manually'
+              }}).
+            </span>
+            <span v-if="resultRecord.git_commit">
+              Committed to Git: <code>{{ resultRecord.git_commit }}</code>
+            </span>
+          </div>
+
+          <div v-if="resultRecord.checks?.length" class="check-list">
+            <div v-for="chk in resultRecord.checks" :key="chk.name" class="check-item">
+              <div class="check-left">
+                <span class="check-status-icon" :class="chk.passed ? 'pass' : 'fail'">
+                  <Icon :name="chk.passed ? 'check' : 'x'" :size="14" />
+                </span>
+                <span class="check-name">{{ chk.name }}</span>
+              </div>
+              <span class="check-msg">{{ chk.message }}</span>
+            </div>
+          </div>
+
+          <div v-if="resultRecord.captured_logs" class="terminal-logs">
+            <div class="terminal-logs-header">
+              <span>Captured Container Logs</span>
+            </div>
+            <pre>{{ resultRecord.captured_logs }}</pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
         <button class="btn" :disabled="running || !selectedTag" @click="runRollout(true)">
           {{ running ? 'Running...' : 'Dry Run' }}
         </button>
