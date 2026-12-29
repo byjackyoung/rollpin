@@ -2,7 +2,10 @@
 #
 # Prerequisites:
 #   1. Place your rollpin.yaml next to this file (see examples/rollpin.homelab.yaml)
-#      with `state_file: /var/lib/rollpin/state.json`.
+#      with `state_file: /var/lib/rollpin/state.json`. When adapting the native homelab
+#      example for container use, set `git.enabled: false` (or configure git safe.directory
+#      and identity for the mounted repo) and adapt host-specific `backup_hook` commands
+#      and `127.0.0.1` smoke check targets to be reachable from inside the container.
 #   2. Put secrets in a sibling `.env` file (ROLLPIN_API_TOKEN, DISCORD_WEBHOOK_URL, GITHUB_TOKEN).
 #   3. Mount your Compose stack directories at the EXACT SAME path inside the container
 #      as on the Docker host (e.g. /srv/homelab:/srv/homelab). Because `docker compose`
