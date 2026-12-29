@@ -29,87 +29,68 @@ async function copyLogs(rec: RolloutRecord) {
       if (copiedId.value === rec.id) copiedId.value = ''
     }, 1500)
   } catch {
-    // Clipboard unavailable in insecure context
+    // Clipboard unavailable
   }
 }
 
-function outcomeBadgeClass(outcome: string): string {
+function outcomeTone(outcome: string): string {
   switch (outcome) {
     case 'succeeded':
-      return 'badge-current'
+      return 'ok'
     case 'rolled_back':
     case 'failed':
-      return 'badge-major'
+      return 'major'
     case 'aborted':
-      return 'badge-minor'
+      return 'minor'
     default:
-      return 'badge-neutral'
-  }
-}
-
-function railClass(outcome: string): string {
-  switch (outcome) {
-    case 'succeeded':
-      return 'rail-current'
-    case 'rolled_back':
-    case 'failed':
-      return 'rail-major'
-    case 'aborted':
-      return 'rail-minor'
-    default:
-      return ''
+      return 'muted'
   }
 }
 
 function outcomeLabel(outcome: string): string {
   switch (outcome) {
     case 'succeeded':
-      return 'VERIFIED'
+      return 'Verified'
     case 'rolled_back':
-      return 'AUTO-ROLLED BACK'
+      return 'Auto-rolled back'
     case 'aborted':
-      return 'ABORTED'
+      return 'Aborted'
     case 'failed':
-      return 'FAILED'
+      return 'Failed'
     default:
-      return outcome.toUpperCase()
+      return outcome
   }
 }
 </script>
 
 <template>
-  <div v-if="history.length === 0" class="empty-state">
-    <Icon name="layers" :size="24" />
-    <div>No rollout or rollback history recorded yet.</div>
+  <div v-if="history.length === 0" class="widget-shell">
+    <div class="empty-state">
+      <Icon name="layers" :size="24" />
+      <div>No rollout or rollback history recorded yet.</div>
+    </div>
   </div>
 
-  <div v-else class="history-list">
-    <article
-      v-for="rec in history"
-      :key="rec.id"
-      class="history-row"
-      :class="railClass(rec.outcome)"
-    >
+  <div v-else class="history-stack">
+    <article v-for="rec in history" :key="rec.id" class="history-widget">
       <div class="history-top">
-        <div class="service-identity">
-          <div class="service-name-line">
-            <span class="service-name">{{ rec.project }} / {{ rec.service }}</span>
-            <span class="tag-badge" :class="outcomeBadgeClass(rec.outcome)">
-              <span class="dot" />
+        <div class="svc-name-block" style="gap: 8px">
+          <div class="svc-name-row">
+            <span class="svc-name">{{ rec.service }}</span>
+            <span class="svc-stack-tag">{{ rec.project }}</span>
+            <span class="soft-tag" :class="outcomeTone(rec.outcome)">
               {{ outcomeLabel(rec.outcome) }}
             </span>
-            <span v-if="rec.git_commit" class="tag-badge badge-neutral">
+            <span v-if="rec.git_commit" class="soft-tag muted">
               <Icon name="git" :size="12" />
-              {{ rec.git_commit }}
+              <span>{{ rec.git_commit }}</span>
             </span>
           </div>
 
-          <div class="version-diff">
-            <span class="version-pair">
-              <span class="version-from">{{ extractTag(rec.from_image) }}</span>
-              <span class="version-arrow"><Icon name="arrow-right" :size="12" /></span>
-              <span class="version-to">{{ extractTag(rec.to_image) }}</span>
-            </span>
+          <div class="version-pill" style="align-self: flex-start">
+            <span class="version-from">{{ extractTag(rec.from_image) }}</span>
+            <span class="version-arrow"><Icon name="arrow-right" :size="12" /></span>
+            <span class="version-to">{{ extractTag(rec.to_image) }}</span>
           </div>
 
           <div class="history-meta">
@@ -123,43 +104,44 @@ function outcomeLabel(outcome: string): string {
           </div>
         </div>
 
-        <div class="service-actions">
+        <div class="svc-col-actions">
           <button
             v-if="rec.outcome === 'succeeded'"
-            class="btn btn-danger-subtle btn-sm"
+            class="btn btn-danger-soft btn-sm"
             :disabled="rollingBackId === rec.id"
             @click="emit('rollback', rec)"
           >
-            <Icon name="rollback" :size="14" />
-            <span>{{ rollingBackId === rec.id ? 'Rolling Back...' : 'Roll Back' }}</span>
+            <Icon name="rollback" :size="13" />
+            <span>{{ rollingBackId === rec.id ? 'Rolling back...' : 'Roll back' }}</span>
           </button>
           <button
             class="btn btn-sm"
             :aria-expanded="Boolean(expanded[rec.id])"
             @click="toggle(rec.id)"
           >
-            <span>{{ expanded[rec.id] ? 'Hide Details' : 'Details' }}</span>
-            <Icon :name="expanded[rec.id] ? 'chevron-up' : 'chevron-down'" :size="14" />
+            <span>{{ expanded[rec.id] ? 'Hide checks' : 'Checks & logs' }}</span>
+            <Icon :name="expanded[rec.id] ? 'chevron-up' : 'chevron-down'" :size="13" />
           </button>
         </div>
       </div>
 
       <div v-if="rec.failure_reason" class="callout danger">
-        <strong>Verification failed:</strong>
+        <strong>Verification failed</strong>
         <span>{{ rec.failure_reason }}</span>
       </div>
 
-      <div v-if="expanded[rec.id]" class="history-details">
+      <!-- BoardUI Agent-Progress-Style Verification Checklist -->
+      <div v-if="expanded[rec.id]" style="display: flex; flex-direction: column; gap: 12px">
         <div v-if="rec.previous_digest || rec.new_digest" class="digest-row">
           <span v-if="rec.previous_digest">Previous: {{ shortDigest(rec.previous_digest) }}</span>
           <span v-if="rec.new_digest">New: {{ shortDigest(rec.new_digest) }}</span>
         </div>
 
-        <div v-if="rec.checks?.length" class="check-list">
+        <div v-if="rec.checks?.length" class="check-card">
           <div v-for="chk in rec.checks" :key="chk.name" class="check-item">
             <div class="check-left">
-              <span class="check-status-icon" :class="chk.passed ? 'pass' : 'fail'">
-                <Icon :name="chk.passed ? 'check' : 'x'" :size="14" />
+              <span class="check-circle" :class="chk.passed ? 'pass' : 'fail'">
+                <Icon :name="chk.passed ? 'check' : 'x'" :size="12" />
               </span>
               <span class="check-name">{{ chk.name }}</span>
             </div>
@@ -171,7 +153,7 @@ function outcomeLabel(outcome: string): string {
           <div class="terminal-logs-header">
             <span class="history-meta-item">
               <Icon name="terminal" :size="13" />
-              Captured Container Logs
+              Captured container logs
             </span>
             <button class="btn btn-ghost btn-sm" @click="copyLogs(rec)">
               <Icon name="copy" :size="12" />

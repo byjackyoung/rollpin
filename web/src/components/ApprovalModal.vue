@@ -138,7 +138,7 @@ function shortFileName(fullPath: string): string {
     <div class="modal-sheet">
       <div class="modal-header">
         <div>
-          <h2 class="modal-title">Approve Staged Rollout</h2>
+          <h2 class="modal-title">Approve staged rollout</h2>
           <div class="modal-subtitle">{{ service.project }} / {{ service.service }}</div>
         </div>
         <button
@@ -152,13 +152,14 @@ function shortFileName(fullPath: string): string {
       </div>
 
       <div class="modal-body">
-        <div class="version-diff">
-          <div class="version-pair">
+        <div class="svc-col-status">
+          <div class="version-pill">
             <span class="version-from">{{ service.current_tag || service.current_image }}</span>
-            <span class="version-arrow"><Icon name="arrow-right" :size="14" /></span>
+            <span class="version-arrow"><Icon name="arrow-right" :size="13" /></span>
             <select
               v-model="selectedTag"
               class="select select-mono"
+              style="height: 28px; padding: 0 8px"
               aria-label="Target version tag"
               :disabled="running"
             >
@@ -169,15 +170,15 @@ function shortFileName(fullPath: string): string {
           </div>
           <span
             v-if="diffPreview && diffPreview.affected_services.length > 1"
-            class="tag-badge badge-neutral"
+            class="soft-tag violet"
           >
             <Icon name="layers" :size="12" />
-            Coupled: {{ diffPreview.affected_services.join(', ') }}
+            <span>Coupled: {{ diffPreview.affected_services.join(', ') }}</span>
           </span>
         </div>
 
         <div v-if="service.changelog?.has_breaking_changes" class="callout warning">
-          <strong>Breaking changes mentioned in release notes</strong>
+          <strong>Breaking changes noted in release notes</strong>
           <ul class="callout-list">
             <li v-for="(line, i) in service.changelog.breaking_highlights" :key="i">{{ line }}</li>
           </ul>
@@ -188,8 +189,8 @@ function shortFileName(fullPath: string): string {
         </div>
 
         <div>
-          <span class="field-label">Format-Preserving File Diff Preview</span>
-          <div v-if="loadingDiff" class="callout">Computing exact YAML diff...</div>
+          <span class="field-label">Format-preserving file diff</span>
+          <div v-if="loadingDiff" class="callout info">Computing exact YAML diff...</div>
           <div v-else-if="diffPreview" class="diff-frame">
             <template v-for="f in diffPreview.files" :key="f.path">
               <div class="diff-file-header">{{ shortFileName(f.path) }}</div>
@@ -208,7 +209,7 @@ function shortFileName(fullPath: string): string {
           <span>Skip pre-upgrade backup hook for this rollout</span>
         </label>
 
-        <div v-if="resultRecord" class="project-section">
+        <div v-if="resultRecord" style="display: flex; flex-direction: column; gap: 12px">
           <div
             class="callout"
             :class="
@@ -238,11 +239,11 @@ function shortFileName(fullPath: string): string {
             </span>
           </div>
 
-          <div v-if="resultRecord.checks?.length" class="check-list">
+          <div v-if="resultRecord.checks?.length" class="check-card">
             <div v-for="chk in resultRecord.checks" :key="chk.name" class="check-item">
               <div class="check-left">
-                <span class="check-status-icon" :class="chk.passed ? 'pass' : 'fail'">
-                  <Icon :name="chk.passed ? 'check' : 'x'" :size="14" />
+                <span class="check-circle" :class="chk.passed ? 'pass' : 'fail'">
+                  <Icon :name="chk.passed ? 'check' : 'x'" :size="12" />
                 </span>
                 <span class="check-name">{{ chk.name }}</span>
               </div>
@@ -252,7 +253,7 @@ function shortFileName(fullPath: string): string {
 
           <div v-if="resultRecord.captured_logs" class="terminal-logs">
             <div class="terminal-logs-header">
-              <span>Captured Container Logs</span>
+              <span>Captured container logs</span>
             </div>
             <pre>{{ resultRecord.captured_logs }}</pre>
           </div>
@@ -261,10 +262,10 @@ function shortFileName(fullPath: string): string {
 
       <div class="modal-footer">
         <button class="btn" :disabled="running || !selectedTag" @click="runRollout(true)">
-          {{ running ? 'Running...' : 'Dry Run' }}
+          {{ running ? 'Running...' : 'Dry run' }}
         </button>
         <button class="btn btn-primary" :disabled="running || !selectedTag" @click="runRollout(false)">
-          {{ running ? 'Rolling Out & Verifying...' : 'Approve & Roll Out' }}
+          {{ running ? 'Rolling out...' : 'Approve & roll out' }}
         </button>
       </div>
     </div>
