@@ -2,11 +2,10 @@
 import { computed, onMounted, ref } from 'vue'
 import { api, getStoredToken, setStoredToken, UnauthorizedError } from './api'
 import ApprovalModal from './components/ApprovalModal.vue'
-import FleetRingWidget from './components/FleetRingWidget.vue'
+import FleetOverviewWidget from './components/FleetOverviewWidget.vue'
 import HistoryList from './components/HistoryList.vue'
 import Icon from './components/Icon.vue'
 import RollpinLogo from './components/RollpinLogo.vue'
-import StackBarsWidget from './components/StackBarsWidget.vue'
 import { formatRelativeTime, shortDigest } from './utils/format'
 import type { OverviewResponse, RolloutRecord, ServiceStatus } from './types'
 
@@ -116,15 +115,6 @@ const alertCount = computed(
     ).length,
 )
 
-const severityCounts = computed(() => {
-  const patch = overview.value?.report?.by_severity?.patch || 0
-  const minor = overview.value?.report?.by_severity?.minor || 0
-  const major = overview.value?.report?.by_severity?.major || 0
-  const total = services.value.length
-  const upToDate = Math.max(0, total - (overview.value?.report?.outdated_count || 0))
-  return { total, upToDate, patch, minor, major }
-})
-
 const filteredServices = computed(() => {
   const q = search.value.trim().toLowerCase()
   return services.value.filter((svc) => {
@@ -153,7 +143,7 @@ const filteredServices = computed(() => {
 
 function statusTone(svc: ServiceStatus): string {
   if (svc.error) return 'major'
-  if (svc.is_digest_only) return 'neutral'
+  if (svc.is_digest_only) return 'muted'
   if (!svc.has_update) return 'ok'
   if (svc.severity === 'major') return 'major'
   if (svc.severity === 'minor') return 'minor'
@@ -226,9 +216,8 @@ onMounted(() => {
         </div>
 
         <div class="topbar-actions">
-          <span v-if="overview?.report" class="status-pill" aria-live="polite">
-            <span class="glow-dot ok" :class="{ pulsing: scanning }" />
-            <span>{{ scanning ? 'Scanning...' : formatRelativeTime(overview.report.scanned_at) }}</span>
+          <span v-if="overview?.report" class="scan-timestamp" aria-live="polite">
+            {{ scanning ? 'Scanning registries...' : `Scanned ${formatRelativeTime(overview.report.scanned_at)}` }}
           </span>
 
           <div class="topbar-controls">
@@ -261,7 +250,7 @@ onMounted(() => {
               :disabled="scanning || needsAuth"
               @click="triggerScan"
             >
-              <Icon name="refresh" :size="14" />
+              <Icon name="refresh" :size="14" :class="{ 'is-spinning': scanning }" />
               <span>{{ scanning ? 'Scanning' : 'Scan' }}</span>
             </button>
           </div>
@@ -294,27 +283,18 @@ onMounted(() => {
         <div v-if="errorBanner" class="callout danger" role="alert">{{ errorBanner }}</div>
 
         <template v-if="activeTab === 'services'">
-          <!-- BoardUI Bento Widget Row -->
-          <div class="bento-grid">
-            <FleetRingWidget
-              :total="severityCounts.total"
-              :up-to-date="severityCounts.upToDate"
-              :patch="severityCounts.patch"
-              :minor="severityCounts.minor"
-              :major="severityCounts.major"
-              :scanned-at="overview?.report?.scanned_at"
-            />
-            <StackBarsWidget
-              :services="services"
-              :selected-stack="selectedStack"
-              :verified-count="overview?.rollouts_succeeded ?? 0"
-              :rollback-count="overview?.rollouts_rolledback ?? 0"
-              :scan-interval="overview?.scan_interval"
-              @select-stack="selectedStack = $event"
-            />
-          </div>
+          <!-- Unified Fleet Ring + Per-Compose Stack Breakdown -->
+          <FleetOverviewWidget
+            :services="services"
+            :selected-stack="selectedStack"
+            :active-filter="filterMode"
+            :verified-count="overview?.rollouts_succeeded ?? 0"
+            :rollback-count="overview?.rollouts_rolledback ?? 0"
+            @select-stack="selectedStack = $event"
+            @select-filter="filterMode = $event"
+          />
 
-          <!-- BoardUI Pinned Services Data Table Card -->
+          <!-- Pinned Services Table Card -->
           <section class="table-card" aria-label="Pinned container services">
             <div class="table-toolbar">
               <div class="table-toolbar-top">
@@ -328,11 +308,7 @@ onMounted(() => {
                   </h2>
                 </div>
 
-                <button
-                  v-if="selectedStack"
-                  class="btn btn-sm"
-                  @click="selectedStack = ''"
-                >
+                <button v-if="selectedStack" class="btn btn-sm" @click="selectedStack = ''">
                   Clear stack filter
                 </button>
               </div>
@@ -443,11 +419,10 @@ onMounted(() => {
                       </div>
                     </div>
 
-                    <!-- BoardUI Status Pills & Soft Tags -->
+                    <!-- Clean Flat Status & Risk Tags -->
                     <div class="svc-col-status">
-                      <span class="dot-pill">
-                        <span class="glow-dot" :class="statusTone(svc)" />
-                        <span>{{ statusText(svc) }}</span>
+                      <span class="soft-tag" :class="statusTone(svc)">
+                        {{ statusText(svc) }}
                       </span>
 
                       <span

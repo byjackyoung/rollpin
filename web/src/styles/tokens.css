@@ -1,9 +1,5 @@
 /*
- * rollpin Design System Tokens — BoardUI-Inspired Modern Dashboard Aesthetic
- * - Nested card-in-card bento surfaces (soft outer widget shell + crisp floating inner cards)
- * - Clean Inter + JetBrains Mono typography, sentence case, tabular numerals
- * - Vibrant Cobalt Blue primary accent + expressive chart/ring & soft-tinted status pills
- * - Strict 4px spacing grid & WCAG AA contrast in both Light and Dark themes
+ * rollpin Design System Tokens — Clean BoardUI-Inspired Dashboard
  */
 
 :root {
@@ -21,8 +17,6 @@
   --leading-md: 24px;
   --text-lg: 20px;
   --leading-lg: 28px;
-  --text-xl: 26px;
-  --leading-xl: 32px;
 
   /* Strict 4px Spacing Scale */
   --space-1: 4px;
@@ -35,7 +29,7 @@
   --space-10: 40px;
   --space-12: 48px;
 
-  /* BoardUI Generous Soft Radii */
+  /* Soft Radii */
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-card: 14px;
@@ -48,8 +42,6 @@
   --control-h-touch: 44px;
 
   /* Layout */
-  --grid-cols: 24;
-  --grid-gutter: 16px;
   --container-max: 1160px;
 
   /* Motion */
@@ -57,7 +49,7 @@
   --duration-base: 200ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
-  /* Light Theme (Crisp BoardUI Signature Light) */
+  /* Light Theme */
   color-scheme: light;
   --bg-canvas: #FFFFFF;
   --bg-widget: #F4F4F6;
@@ -75,14 +67,13 @@
   --fg-secondary: #52525B;
   --fg-tertiary: #71717A;
 
-  /* Brand Accent: BoardUI Royal Cobalt Blue */
   --accent: #2563EB;
   --accent-hover: #1D4ED8;
   --accent-fg: #FFFFFF;
   --accent-surface: rgba(37, 99, 235, 0.10);
   --accent-border: rgba(37, 99, 235, 0.24);
 
-  /* Expressive Data-Viz & Soft Status Fills (BoardUI Palette) */
+  /* Data Visualization & Flat Soft Status Fills */
   --viz-emerald: #10B981;
   --viz-sky: #3B82F6;
   --viz-violet: #8B5CF6;
@@ -90,26 +81,17 @@
   --viz-rose: #F43F5E;
   --viz-track: #E4E4E7;
 
-  /* Soft-Filled Status Pills (No Harsh Outlines) */
   --status-ok-bg: #DCFCE7;
   --status-ok-fg: #15803D;
-  --status-ok-dot: #22C55E;
-  --status-ok-glow: rgba(34, 197, 94, 0.24);
 
   --status-patch-bg: #DBEAFE;
   --status-patch-fg: #1D4ED8;
-  --status-patch-dot: #3B82F6;
-  --status-patch-glow: rgba(59, 130, 246, 0.24);
 
   --status-minor-bg: #FEF3C7;
   --status-minor-fg: #B45309;
-  --status-minor-dot: #F59E0B;
-  --status-minor-glow: rgba(245, 158, 11, 0.26);
 
   --status-major-bg: #FFE4E6;
   --status-major-fg: #BE123C;
-  --status-major-dot: #F43F5E;
-  --status-major-glow: rgba(244, 63, 94, 0.24);
 
   --status-violet-bg: #EDE9FE;
   --status-violet-fg: #6D28D9;
@@ -120,7 +102,7 @@
   --shadow-modal: 0 24px 64px rgba(15, 23, 42, 0.16), 0 0 0 1px var(--border-subtle);
 }
 
-/* Dark Theme (BoardUI Sleek Charcoal Dark) */
+/* Dark Theme */
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg-canvas: #0E0E10;
@@ -154,23 +136,15 @@
 
   --status-ok-bg: rgba(34, 197, 94, 0.16);
   --status-ok-fg: #4ADE80;
-  --status-ok-dot: #4ADE80;
-  --status-ok-glow: rgba(74, 222, 128, 0.28);
 
   --status-patch-bg: rgba(59, 130, 246, 0.18);
   --status-patch-fg: #60A5FA;
-  --status-patch-dot: #60A5FA;
-  --status-patch-glow: rgba(96, 165, 250, 0.28);
 
   --status-minor-bg: rgba(245, 158, 11, 0.18);
   --status-minor-fg: #FBBF24;
-  --status-minor-dot: #FBBF24;
-  --status-minor-glow: rgba(251, 191, 36, 0.28);
 
   --status-major-bg: rgba(244, 63, 94, 0.18);
   --status-major-fg: #FB7185;
-  --status-major-dot: #FB7185;
-  --status-major-glow: rgba(251, 113, 133, 0.28);
 
   --status-violet-bg: rgba(139, 92, 246, 0.18);
   --status-violet-fg: #C4B5FD;
