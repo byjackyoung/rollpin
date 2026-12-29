@@ -1,0 +1,44 @@
+# Example Docker Compose stack for running rollpin from GHCR on a homelab host.
+#
+# Prerequisites:
+#   1. Place your rollpin.yaml next to this file (see examples/rollpin.homelab.yaml)
+#      with `state_file: /var/lib/rollpin/state.json`.
+#   2. Put secrets in a sibling `.env` file (ROLLPIN_API_TOKEN, DISCORD_WEBHOOK_URL, GITHUB_TOKEN).
+#   3. Mount your Compose stack directories at the EXACT SAME path inside the container
+#      as on the Docker host (e.g. /srv/homelab:/srv/homelab). Because `docker compose`
+#      talks to the host Docker daemon over /var/run/docker.sock, relative volume paths
+#      in your managed Compose files must resolve identically on the host.
+
+services:
+  rollpin:
+    # Pin an immutable release tag (e.g. v0.1.0) or commit tag (e.g. sha-fbe7119).
+    image: ghcr.io/byjackyoung/rollpin:v0.1.0
+    container_name: rollpin
+    restart: unless-stopped
+    ports:
+      # Bind to localhost when fronting with a reverse proxy (e.g. NPM + Authentik).
+      - "127.0.0.1:8080:8080"
+    environment:
+      TZ: ${TZ:-UTC}
+      ROLLPIN_API_TOKEN: ${ROLLPIN_API_TOKEN:-}
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    volumes:
+      # Host Docker daemon socket for `docker compose` rollouts and container inspection.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # rollpin configuration file (mount read-only).
+      - ./rollpin.yaml:/etc/rollpin/rollpin.yaml:ro
+      # Persistent state store (matches `state_file: /var/lib/rollpin/state.json`).
+      - rollpin-state:/var/lib/rollpin
+      # Managed Compose stacks (and optional Git repo) mounted at identical host paths.
+      # Read-write is required so rollpin can patch pinned image tags and roll back on failure.
+      - /srv/homelab:/srv/homelab
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  rollpin-state:
