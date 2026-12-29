@@ -495,6 +495,9 @@ func runInit(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	for _, w := range discovered.Warnings {
+		fmt.Fprintf(os.Stderr, "warning: %s\n", w)
+	}
 
 	cfg := config.DefaultConfig()
 	cfg.StateFile = ".rollpin-state.json"

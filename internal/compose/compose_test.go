@@ -196,6 +196,7 @@ func TestLoadProject_ParsesProfiles(t *testing.T) {
 x-4k-profiles: &fourk
   - 4k
   - optional
+x-single-profile: &p1 "gpu"
 
 services:
   radarr:
@@ -206,6 +207,15 @@ services:
   sonarr4k:
     image: lscr.io/linuxserver/sonarr:4.0.14-ls275
     profiles: *fourk
+  scalar_prof:
+    image: alpine:3.21
+    profiles: 4k
+  empty_prof:
+    image: alpine:3.21
+    profiles: []
+  alias_item:
+    image: alpine:3.21
+    profiles: [*p1]
 `
 	if err := os.WriteFile(filepath.Join(dir, "compose.yaml"), []byte(composeYAML), 0o644); err != nil {
 		t.Fatal(err)
@@ -227,5 +237,17 @@ services:
 	sonarr4k, ok := proj.ServiceByName("sonarr4k")
 	if !ok || len(sonarr4k.Profiles) != 2 || sonarr4k.Profiles[0] != "4k" || sonarr4k.Profiles[1] != "optional" {
 		t.Fatalf("sonarr4k profiles = %v, want [4k optional]", sonarr4k.Profiles)
+	}
+	scalarProf, ok := proj.ServiceByName("scalar_prof")
+	if !ok || len(scalarProf.Profiles) != 1 || scalarProf.Profiles[0] != "4k" {
+		t.Fatalf("scalar_prof profiles = %v, want [4k]", scalarProf.Profiles)
+	}
+	emptyProf, ok := proj.ServiceByName("empty_prof")
+	if !ok || len(emptyProf.Profiles) != 0 {
+		t.Fatalf("empty_prof profiles = %v, want empty", emptyProf.Profiles)
+	}
+	aliasItem, ok := proj.ServiceByName("alias_item")
+	if !ok || len(aliasItem.Profiles) != 1 || aliasItem.Profiles[0] != "gpu" {
+		t.Fatalf("alias_item profiles = %v, want [gpu]", aliasItem.Profiles)
 	}
 }

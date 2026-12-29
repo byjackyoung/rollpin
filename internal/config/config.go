@@ -217,10 +217,20 @@ func LoadWithOptions(path string, opts LoadOptions) (*Config, error) {
 		return nil, fmt.Errorf("read config %s: %w", path, err)
 	}
 
-	expanded := expandEnvOnlyWithLookup(string(data), lookup)
-	var cfg Config
-	if err := yaml.Unmarshal([]byte(expanded), &cfg); err != nil {
+	// Parse YAML AST first and expand ${VAR} inside scalar values so secrets
+	// containing quotes, newlines, or colons can never break YAML syntax or
+	// inject keys, and shell variables inside backup_hook.command stay intact.
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return nil, fmt.Errorf("parse config %s: %w", path, err)
+	}
+	expandYAMLNode(&doc, "", lookup)
+
+	var cfg Config
+	if len(doc.Content) > 0 {
+		if err := doc.Decode(&cfg); err != nil {
+			return nil, fmt.Errorf("parse config %s: %w", path, err)
+		}
 	}
 
 	cfg.applyDefaultsWithLookup(filepath.Dir(path), lookup)
@@ -435,14 +445,23 @@ func (c *Config) EffectiveFor(projectName, serviceName string) EffectiveServiceC
 // Compose file (used by `rollpin init` to detect dormant profile-gated services).
 type RunningServicesFunc func(composeFile string) (map[string]bool, error)
 
+// ProfilePinInfo describes a profile-gated service auto-pinned during `rollpin init`.
+type ProfilePinInfo struct {
+	Profiles      []string
+	StatusChecked bool // true when Docker runtime status was queried and confirmed not running
+}
+
 // DiscoverResult holds discovered Compose projects and metadata about
 // profile-gated services automatically pinned during `rollpin init`.
 type DiscoverResult struct {
 	Projects    []ProjectConfig
 	PinnedCount int
-	// ProfilePins maps project name -> service name -> Compose profiles list
-	// for services automatically pinned because they are profile-gated and not running.
-	ProfilePins map[string]map[string][]string
+	// ProfilePins maps project name -> service name -> pin metadata for services
+	// automatically pinned because they are profile-gated and not running.
+	ProfilePins map[string]map[string]ProfilePinInfo
+	// Warnings collects non-fatal discovery issues (e.g. Docker unavailable when
+	// probing running services for Compose profiles).
+	Warnings []string
 }
 
 // DiscoverProjects scans one or more root directories (up to 2 levels deep)
@@ -462,7 +481,7 @@ func DiscoverProjects(roots []string) ([]ProjectConfig, error) {
 // runningFn is nil or returns an error).
 func DiscoverProjectsWithStatus(roots []string, runningFn RunningServicesFunc) (*DiscoverResult, error) {
 	res := &DiscoverResult{
-		ProfilePins: make(map[string]map[string][]string),
+		ProfilePins: make(map[string]map[string]ProfilePinInfo),
 	}
 	seen := make(map[string]struct{})
 
@@ -498,9 +517,16 @@ func DiscoverProjectsWithStatus(roots []string, runningFn RunningServicesFunc) (
 			}
 			if len(profiled) > 0 {
 				var running map[string]bool
+				statusChecked := false
 				if runningFn != nil {
 					if r, rerr := runningFn(absCompose); rerr == nil {
 						running = r
+						statusChecked = true
+					} else {
+						res.Warnings = append(res.Warnings, fmt.Sprintf(
+							"could not query running containers for %q (%v); pinning %d profile-gated service(s) conservatively",
+							pcfg.Name, rerr, len(profiled),
+						))
 					}
 				}
 				for _, svc := range profiled {
@@ -512,9 +538,12 @@ func DiscoverProjectsWithStatus(roots []string, runningFn RunningServicesFunc) (
 					}
 					pcfg.Services[svc.Name] = ServiceOverride{Policy: PolicyPin}
 					if res.ProfilePins[pcfg.Name] == nil {
-						res.ProfilePins[pcfg.Name] = make(map[string][]string)
+						res.ProfilePins[pcfg.Name] = make(map[string]ProfilePinInfo)
 					}
-					res.ProfilePins[pcfg.Name][svc.Name] = append([]string(nil), svc.Profiles...)
+					res.ProfilePins[pcfg.Name][svc.Name] = ProfilePinInfo{
+						Profiles:      append([]string(nil), svc.Profiles...),
+						StatusChecked: statusChecked,
+					}
 					res.PinnedCount++
 				}
 			}
@@ -543,7 +572,7 @@ func DiscoverProjectsWithStatus(roots []string, runningFn RunningServicesFunc) (
 // RenderInitYAML marshals a scaffolded Config into 2-space indented YAML,
 // annotating auto-pinned profile-gated services with comments noting their
 // Compose profiles.
-func RenderInitYAML(cfg *Config, profilePins map[string]map[string][]string) ([]byte, error) {
+func RenderInitYAML(cfg *Config, profilePins map[string]map[string]ProfilePinInfo) ([]byte, error) {
 	var root yaml.Node
 	if err := root.Encode(cfg); err != nil {
 		return nil, err
@@ -569,8 +598,12 @@ func RenderInitYAML(cfg *Config, profilePins map[string]map[string][]string) ([]
 				}
 				for i := 0; i+1 < len(svcsNode.Content); i += 2 {
 					svcKey := svcsNode.Content[i]
-					if profs, ok := svcPins[svcKey.Value]; ok && len(profs) > 0 {
-						svcKey.HeadComment = fmt.Sprintf("Dormant Compose profile (%s) — auto-pinned", strings.Join(profs, ", "))
+					if info, ok := svcPins[svcKey.Value]; ok && len(info.Profiles) > 0 {
+						if info.StatusChecked {
+							svcKey.HeadComment = fmt.Sprintf("Dormant Compose profile (%s) — auto-pinned", strings.Join(info.Profiles, ", "))
+						} else {
+							svcKey.HeadComment = fmt.Sprintf("Compose profile (%s) — auto-pinned (runtime status unavailable)", strings.Join(info.Profiles, ", "))
+						}
 					}
 				}
 			}
@@ -618,6 +651,43 @@ var runtimeHookVars = map[string]struct{}{
 // leaving literal $ signs and runtime ROLLPIN_* hook variables untouched.
 func expandEnvOnly(s string) string {
 	return expandEnvOnlyWithLookup(s, os.LookupEnv)
+}
+
+// expandYAMLNode walks a parsed YAML AST and expands ${VAR} placeholders inside
+// string scalar values only, preserving YAML structure and leaving shell
+// expressions in `backup_hook.command` untouched for hook execution time.
+func expandYAMLNode(node *yaml.Node, parentKey string, lookup func(string) (string, bool)) {
+	if node == nil {
+		return
+	}
+	switch node.Kind {
+	case yaml.DocumentNode:
+		for _, child := range node.Content {
+			expandYAMLNode(child, parentKey, lookup)
+		}
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			k := node.Content[i]
+			v := node.Content[i+1]
+			// Never expand shell expressions inside backup_hook.command at config load time;
+			// sh -c expands both runtime ROLLPIN_* vars and any shell vars when the hook runs.
+			if parentKey == "backup_hook" && k.Value == "command" {
+				continue
+			}
+			expandYAMLNode(v, k.Value, lookup)
+		}
+	case yaml.SequenceNode:
+		for _, child := range node.Content {
+			expandYAMLNode(child, parentKey, lookup)
+		}
+	case yaml.ScalarNode:
+		if node.Tag == "!!str" || node.Tag == "" {
+			if strings.Contains(node.Value, "${") {
+				node.Value = expandEnvOnlyWithLookup(node.Value, lookup)
+				node.Tag = "!!str"
+			}
+		}
+	}
 }
 
 func expandEnvOnlyWithLookup(s string, lookup func(string) (string, bool)) string {

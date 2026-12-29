@@ -32,10 +32,15 @@ func parseEnvReader(r io.Reader) (map[string]string, error) {
 	// Allow long secret values/tokens up to 1 MiB per line.
 	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 
+	firstLine := true
 	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		// Strip UTF-8 BOM if present on the first line.
-		line = strings.TrimPrefix(line, "\uFEFF")
+		rawLine := sc.Text()
+		if firstLine {
+			// Strip UTF-8 BOM before trimming whitespace so BOM + leading spaces parse cleanly.
+			rawLine = strings.TrimPrefix(rawLine, "\uFEFF")
+			firstLine = false
+		}
+		line := strings.TrimSpace(rawLine)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
@@ -50,13 +55,21 @@ func parseEnvReader(r io.Reader) (map[string]string, error) {
 		if !envKeyRe.MatchString(k) {
 			continue
 		}
-		out[k] = parseEnvValue(strings.TrimSpace(rawVal))
+		out[k] = parseEnvValue(rawVal)
 	}
 	return out, sc.Err()
 }
 
-func parseEnvValue(raw string) string {
+func parseEnvValue(rawVal string) string {
+	// Preserve whether leading whitespace preceded '#' before trimming so
+	// `KEY= # comment` yields "" while `KEY=#literal` stays "#literal".
+	trimmedLeft := strings.TrimLeft(rawVal, " \t")
+	hadLeadingSpace := len(trimmedLeft) < len(rawVal)
+	raw := strings.TrimRight(trimmedLeft, " \t\r")
 	if raw == "" {
+		return ""
+	}
+	if raw[0] == '#' && hadLeadingSpace {
 		return ""
 	}
 	if raw[0] == '"' {
@@ -104,7 +117,7 @@ func parseEnvValue(raw string) string {
 	// Unquoted value: strip trailing inline comment preceded by whitespace.
 	for i := 0; i < len(raw); i++ {
 		if raw[i] == '#' && i > 0 && (raw[i-1] == ' ' || raw[i-1] == '\t') {
-			return strings.TrimSpace(raw[:i])
+			return strings.TrimRight(raw[:i], " \t")
 		}
 	}
 	return raw

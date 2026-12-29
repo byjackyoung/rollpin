@@ -11,8 +11,15 @@
 # Trailing `""` forbids passing arbitrary arguments to the script; remove `""`
 # (or restrict to explicit flags) if your backup script expects arguments.
 #
+# Note on env_reset:
+#   Most Linux distributions enable `Defaults env_reset` in /etc/sudoers, which
+#   strips ROLLPIN_PROJECT / ROLLPIN_SERVICE / ROLLPIN_FROM_IMAGE / ROLLPIN_TO_IMAGE
+#   before the script runs. Uncomment the `env_keep` line below if your backup
+#   script consumes those variables (and ensure the script safely quotes them).
+#
 # Important: rollpin.service must NOT set `NoNewPrivileges=true`, or `sudo -n`
 # will fail to elevate.
 
 Defaults:rollpin !requiretty
+# Defaults:rollpin env_keep += "ROLLPIN_PROJECT ROLLPIN_SERVICE ROLLPIN_FROM_IMAGE ROLLPIN_TO_IMAGE"
 rollpin ALL=(root) NOPASSWD: /usr/local/sbin/homelab-backup.sh ""

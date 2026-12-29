@@ -362,7 +362,7 @@ func TestRolloutEngine_ShellHookExpandsRuntimeVarsAfterConfigLoad(t *testing.T) 
 defaults:
   policy: notify
   backup_hook:
-    command: 'printf "%s|%s|%s|%s" "${ROLLPIN_PROJECT}" "${ROLLPIN_SERVICE}" "${ROLLPIN_FROM_IMAGE}" "${ROLLPIN_TO_IMAGE}"'
+    command: 'printf "%s|%s|%s|%s" "${ROLLPIN_PROJECT:-fallback}" "${ROLLPIN_SERVICE}" "${ROLLPIN_FROM_IMAGE}" "${ROLLPIN_TO_IMAGE}"'
     timeout: 5s
     abort_on_failure: true
   health:

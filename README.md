@@ -56,7 +56,7 @@ flowchart LR
 
 ## Quick Start
 
-### 1. Build from source (Go 1.24+ & Node 22+)
+### 1. Build from source (Go 1.26+ & Node 22+)
 
 ```bash
 make build
@@ -143,7 +143,7 @@ Key production host notes:
 
 1. **Systemd + `sudo` backup hooks:** If `backup_hook.command` invokes `sudo -n /usr/local/sbin/homelab-backup.sh` for a `0700 root:root` script, do **not** set `NoNewPrivileges=true` in `rollpin.service` — `NoNewPrivileges` blocks `sudo`'s setuid elevation.
 2. **Nginx Proxy Manager + Authentik `X-Authentik-Username` header:** NPM's generated `location /` includes `proxy_set_header` directives, which in Nginx silently wipe any `proxy_set_header` placed at `server` level. Place `proxy_set_header X-Authentik-Username $authentik_username;` inside an explicit `location /api/` block *after* `include conf.d/include/proxy.conf;` while stripping untrusted client `X-Authentik-*` headers (see [`examples/npm-authentik-advanced.conf`](examples/npm-authentik-advanced.conf)).
-3. **Bind to the Docker proxy bridge gateway:** For native systemd installs behind containerized NPM and Prometheus, set `server.listen` to the Docker bridge gateway IP (e.g. `172.19.0.1:8080`) instead of `0.0.0.0:8080` so containers can reach `rollpin` directly without exposing a LAN port.
+3. **Bind to the Docker proxy bridge gateway:** For native systemd installs behind containerized NPM and Prometheus, set `server.listen` to the Docker bridge gateway IP (e.g. `172.19.0.1:8080`) instead of `0.0.0.0:8080` so containers can reach `rollpin` directly without exposing a LAN port. **Security note:** `server.trusted_header` trusts any client able to connect to `server.listen` — if untrusted containers share that bridge, restrict access to your reverse proxy (via a dedicated bridge or host firewall rule) or omit `trusted_header` and rely on `api_token`.
 4. **Snapshot-based homelab repos:** If your live Compose directories are not direct Git working trees, set `git.enabled: false` in `rollpin.yaml`.
 
 ---

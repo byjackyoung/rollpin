@@ -186,6 +186,9 @@ func LoadProject(name, pathOrDir, explicitEnvFile string) (*Project, error) {
 			switch profs.Kind {
 			case yaml.SequenceNode:
 				for _, item := range profs.Content {
+					if item.Kind == yaml.AliasNode && item.Alias != nil {
+						item = item.Alias
+					}
 					if item.Kind == yaml.ScalarNode && item.Value != "" {
 						spec.Profiles = append(spec.Profiles, item.Value)
 					}

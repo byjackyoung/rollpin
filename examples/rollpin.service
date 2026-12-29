@@ -6,7 +6,7 @@
 #   sudo systemctl daemon-reload
 #   sudo systemctl enable --now rollpin
 #
-# Adjust User=, WorkingDirectory=, EnvironmentFile=, and --config paths for your host.
+# Adjust User=, Group=, WorkingDirectory=, EnvironmentFile=, and --config paths for your host.
 
 [Unit]
 Description=rollpin — Safe Pinned-Container Upgrade & Auto-Rollback Manager
@@ -16,9 +16,14 @@ Wants=network-online.target docker.service
 
 [Service]
 Type=simple
-# Run as a non-root operator user that belongs to the `docker` group.
+# Run as a non-root user with `docker` as a supplementary group (so state files
+# stay owned by rollpin:rollpin rather than group-owned by docker).
 User=rollpin
-Group=docker
+Group=rollpin
+SupplementaryGroups=docker
+
+# Automatically create and manage /var/lib/rollpin owned by User/Group above.
+StateDirectory=rollpin
 
 WorkingDirectory=/etc/rollpin
 # Secrets (ROLLPIN_API_TOKEN, DISCORD_WEBHOOK_URL, GITHUB_TOKEN).

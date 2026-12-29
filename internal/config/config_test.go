@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -312,6 +313,183 @@ services:
 	}
 	if reloaded.EffectiveFor("media-stack", "bazarr4k").Policy != PolicyNotify {
 		t.Fatalf("reloaded bazarr4k policy != notify")
+	}
+}
+
+func TestLoad_SecretSpecialCharsAndHookShellVars(t *testing.T) {
+	// Secret containing quotes, backslashes, colons, and newlines must never
+	// break YAML syntax or inject unintended YAML keys.
+	dir := t.TempDir()
+	envData := "ROLLPIN_API_TOKEN=\"tok\\\"quote\\\\slash: val\\ninjected: true\"\n"
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(envData), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ROLLPIN_API_TOKEN", "")
+	if err := os.Unsetenv("ROLLPIN_API_TOKEN"); err != nil {
+		t.Fatal(err)
+	}
+
+	cfgPath := filepath.Join(dir, "rollpin.yaml")
+	yamlData := `
+defaults:
+  backup_hook:
+    command: 'tar czf "${BACKUP_DIR:-/var/backups}/${ROLLPIN_PROJECT:-fallback}-${ROLLPIN_SERVICE}.tgz" /srv'
+server:
+  api_token: "${ROLLPIN_API_TOKEN}"
+projects:
+  - name: app
+    path: ./app
+`
+	if err := os.WriteFile(cfgPath, []byte(yamlData), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(cfgPath)
+	if err != nil {
+		t.Fatalf("Load with special-char secret failed: %v", err)
+	}
+	wantToken := "tok\"quote\\slash: val\ninjected: true"
+	if cfg.Server.APIToken != wantToken {
+		t.Fatalf("APIToken = %q, want %q", cfg.Server.APIToken, wantToken)
+	}
+	wantCmd := `tar czf "${BACKUP_DIR:-/var/backups}/${ROLLPIN_PROJECT:-fallback}-${ROLLPIN_SERVICE}.tgz" /srv`
+	if cfg.Defaults.BackupHook == nil || cfg.Defaults.BackupHook.Command != wantCmd {
+		t.Fatalf("backup_hook.command = %q, want %q", cfg.Defaults.BackupHook.Command, wantCmd)
+	}
+}
+
+func TestParseEnvFile_EdgeCasesAndPrecedence(t *testing.T) {
+	dir := t.TempDir()
+	envPath := filepath.Join(dir, ".env")
+	// Include UTF-8 BOM + leading whitespace on line 1, empty value with inline comment,
+	// literal '#' without space, double-quoted escapes, and unclosed quotes.
+	envData := "\uFEFF  export BOM_KEY=bom-val\n" +
+		"EMPTY_WITH_COMMENT= # optional placeholder\n" +
+		"EMPTY_TAB_COMMENT=\t# tab placeholder\n" +
+		"LITERAL_HASH=#not-a-comment\n" +
+		"ESCAPED=\"a\\\"b\\\\c\\$d\\ne\"\n" +
+		"UNCLOSED_DQ=\"still-here\n" +
+		"UNCLOSED_SQ='also-here\n" +
+		"OVERRIDE_EMPTY=from-file\n"
+	if err := os.WriteFile(envPath, []byte(envData), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	parsed, err := ParseEnvFile(envPath)
+	if err != nil {
+		t.Fatalf("ParseEnvFile: %v", err)
+	}
+	checks := map[string]string{
+		"BOM_KEY":            "bom-val",
+		"EMPTY_WITH_COMMENT": "",
+		"EMPTY_TAB_COMMENT":  "",
+		"LITERAL_HASH":       "#not-a-comment",
+		"ESCAPED":            "a\"b\\c$d\ne",
+		"UNCLOSED_DQ":        "\"still-here",
+		"UNCLOSED_SQ":        "'also-here",
+	}
+	for k, want := range checks {
+		if got := parsed[k]; got != want {
+			t.Errorf("parsed[%q] = %q, want %q", k, got, want)
+		}
+	}
+
+	// Process env explicitly exported as empty string must take precedence over .env.
+	t.Setenv("OVERRIDE_EMPTY", "")
+	cfgPath := filepath.Join(dir, "rollpin.yaml")
+	yamlData := `
+server:
+  api_token: "${OVERRIDE_EMPTY:-fallback-tok}"
+projects:
+  - name: app
+    path: ./app
+`
+	if err := os.WriteFile(cfgPath, []byte(yamlData), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(cfgPath)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Server.APIToken != "fallback-tok" {
+		t.Fatalf("APIToken = %q, want fallback-tok (empty exported process env must override .env)", cfg.Server.APIToken)
+	}
+
+	// DisableAutoEnv must skip sibling .env.
+	t.Setenv("ROLLPIN_API_TOKEN", "")
+	if err := os.Unsetenv("ROLLPIN_API_TOKEN"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(envPath, []byte("ROLLPIN_API_TOKEN=secret-from-sibling\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg2, err := LoadWithOptions(cfgPath, LoadOptions{DisableAutoEnv: true})
+	if err != nil {
+		t.Fatalf("LoadWithOptions DisableAutoEnv: %v", err)
+	}
+	if cfg2.Server.APIToken == "secret-from-sibling" {
+		t.Fatalf("DisableAutoEnv should not load sibling .env")
+	}
+
+	// Unreadable sibling .env should be skipped silently when running as non-root.
+	if os.Geteuid() != 0 {
+		if err := os.Chmod(envPath, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(envPath, 0o600)
+		if _, err := Load(cfgPath); err != nil {
+			t.Fatalf("Load with unreadable sibling .env should succeed, got: %v", err)
+		}
+	}
+}
+
+func TestDiscoverProjectsWithStatus_NilAndErrorRunningFn(t *testing.T) {
+	dir := t.TempDir()
+	mediaDir := filepath.Join(dir, "media-stack")
+	if err := os.MkdirAll(mediaDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	composeYAML := `name: media-stack
+services:
+  radarr4k:
+    image: lscr.io/linuxserver/radarr:5.20.0-ls1
+    profiles: ["4k"]
+`
+	if err := os.WriteFile(filepath.Join(mediaDir, "compose.yaml"), []byte(composeYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// nil runningFn: pins conservatively without error/warning.
+	discNil, err := DiscoverProjectsWithStatus([]string{dir}, nil)
+	if err != nil {
+		t.Fatalf("DiscoverProjectsWithStatus(nil): %v", err)
+	}
+	if discNil.PinnedCount != 1 || len(discNil.Warnings) != 0 {
+		t.Fatalf("nil runningFn: pinned=%d warnings=%v", discNil.PinnedCount, discNil.Warnings)
+	}
+
+	// Erroring runningFn: pins conservatively, records warning, and annotates comment accordingly.
+	discErr, err := DiscoverProjectsWithStatus([]string{dir}, func(_ string) (map[string]bool, error) {
+		return nil, errors.New("docker daemon unavailable")
+	})
+	if err != nil {
+		t.Fatalf("DiscoverProjectsWithStatus(err): %v", err)
+	}
+	if discErr.PinnedCount != 1 || len(discErr.Warnings) != 1 {
+		t.Fatalf("err runningFn: pinned=%d warnings=%v", discErr.PinnedCount, discErr.Warnings)
+	}
+	if !strings.Contains(discErr.Warnings[0], "docker daemon unavailable") {
+		t.Fatalf("unexpected warning: %q", discErr.Warnings[0])
+	}
+
+	cfg := DefaultConfig()
+	cfg.Projects = discErr.Projects
+	rendered, err := RenderInitYAML(cfg, discErr.ProfilePins)
+	if err != nil {
+		t.Fatalf("RenderInitYAML: %v", err)
+	}
+	if !strings.Contains(string(rendered), "runtime status unavailable") {
+		t.Fatalf("expected runtime status unavailable comment, got:\n%s", string(rendered))
 	}
 }
 
