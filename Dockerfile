@@ -28,7 +28,7 @@ FROM scratch AS binary
 COPY --from=go-builder /out/rollpin /rollpin
 
 # Stage 4: Minimal runtime with Docker CLI, Compose plugin, and Git
-FROM alpine:3.21
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates docker-cli docker-cli-compose git tzdata
 COPY --from=go-builder /out/rollpin /usr/local/bin/rollpin
 
